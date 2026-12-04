@@ -7,6 +7,10 @@
 
 ## 🚀 Active Sprint
 
+### Protocol release
+
+- [/] **[PROTO-23]** Publish protocol 0.9 and validate persona adoption in consumer repositories `Priority: 🟠` `Complexity: L` — PROTO-22.
+
 ### Testing & Quality
 
 - [ ] **[TEST-02]** Add integration tests for CLI commands `Priority: 🔵` `Complexity: L`

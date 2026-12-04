@@ -2,7 +2,7 @@
  * Agent Protocol Specification Version (Independent of Package versions)
  * This refers to the schema and behavioral contract version.
  */
-export const PROTOCOL_VERSION = '0.8.5-alpha'
+export const PROTOCOL_VERSION = '0.9.0-alpha'
 
 /**
  * Directory name for Autonomos configuration
@@ -52,7 +52,7 @@ export const ARCHIVE_DIR = 'archive'
  * Format 2: current registries hold open work only, closed records live in
  * `archive/closed/`, and worklogs follow the proportionate shape.
  */
-export const ARTIFACT_FORMAT = 2
+export const ARTIFACT_FORMAT = 3
 
 /** Issues registry filename. */
 export const ISSUES_FILE = 'ISSUES.md'
@@ -71,6 +71,7 @@ export const ARCHIVE_INDEX_FILE = 'README.md'
  * They keep startup and close-out context proportionate; they are not parsers.
  */
 export const CONTEXT_BUDGETS = {
+    personaBytes: 4_000,
     rootAgentBytes: 8_000,
     localAgentBytes: 4_000,
     tasksBytes: 16_000,
@@ -78,3 +79,6 @@ export const CONTEXT_BUDGETS = {
     taskEntryChars: 300,
     worklogBytes: 2_500,
 } as const
+
+export const PERSONA_FILE = 'PERSONA.md'
+export const PERSONA_TEMPLATE = '# Project Persona\n'

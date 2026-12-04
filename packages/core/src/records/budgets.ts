@@ -7,12 +7,14 @@ import {
     AUTONOMOS_DIR,
     CONTEXT_BUDGETS,
     ISSUES_FILE,
+    PERSONA_FILE,
     TASKS_FILE,
     WORKLOGS_DIR,
 } from '../constants'
 import { isClosedIssueStatus, parseIssueEntries, parseTaskEntries } from './registry-edit'
 
 export type BudgetFindingCode =
+    | 'persona-size'
     | 'format-outdated'
     | 'closed-tasks-in-current'
     | 'closed-issues-in-current'
@@ -95,6 +97,15 @@ export function checkContextBudgets(
             code: 'format-outdated',
             path: rel(join(autonomos, 'manifest.json')),
             message: `Records use artifact format ${format}; run \`autonomos migrate\` to reach format ${ARTIFACT_FORMAT}.`,
+        })
+    }
+
+    const persona = readIfFile(join(root, PERSONA_FILE))
+    if (persona !== undefined && Buffer.byteLength(persona) > budgets.personaBytes) {
+        findings.push({
+            code: 'persona-size',
+            path: PERSONA_FILE,
+            message: `Exceeds ${kb(budgets.personaBytes)}; consolidate writing rules while preserving their scope.`,
         })
     }
 

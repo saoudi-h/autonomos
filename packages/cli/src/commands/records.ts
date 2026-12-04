@@ -34,6 +34,7 @@ import {
     parseIssueEntries,
     parseManifest,
     parseTaskEntries,
+    PERSONA_FILE,
     prefixMapper,
     relocateLinks,
     relocateRootMentions,
@@ -45,6 +46,8 @@ import {
     type Manifest,
     type PathMapper,
 } from '@autonomos/core'
+
+import { createPersonaIfAbsent } from '../persona'
 
 interface Paths {
     root: string
@@ -445,7 +448,7 @@ export function migrate(options: MigrateOptions = {}): MigrateResult {
     const since = quarantineDate(readOptional(paths.archiveIndex))
     const legacy = listFiles(paths.worklogs).filter(path => {
         if (path.endsWith(`${sep}.gitkeep`)) return false
-        if (fromFormat < ARTIFACT_FORMAT) return true
+        if (fromFormat < 2) return true
         const date = relative(paths.worklogs, path).match(/^(\d{4}-\d{2}-\d{2})/)?.[1]
         return Boolean(since && date && date < since)
     })
@@ -487,7 +490,7 @@ export function migrate(options: MigrateOptions = {}): MigrateResult {
         )
     }
     // Only the format upgrade moves every worklog, so only then can another checkout's be missed.
-    if (fromFormat < ARTIFACT_FORMAT && isLinkedWorktree(paths.root))
+    if (fromFormat < 2 && isLinkedWorktree(paths.root))
         notes.push(
             'Linked git worktree: git-ignored worklogs of other checkouts are not visible here. After merging, run `autonomos migrate` in each checkout that has them.'
         )
@@ -553,7 +556,12 @@ export function migrate(options: MigrateOptions = {}): MigrateResult {
         }
     }
 
-    // 5. Record the format.
+    // 5. Install the empty format-3 artifact and record the format.
+    const needsPersona = fromFormat < 3 && !existsSync(join(paths.root, PERSONA_FILE))
+    if (needsPersona)
+        notes.push(
+            `${options.dryRun ? 'Would create' : 'Create'} ${PERSONA_FILE} with no writing rules.`
+        )
     if (fromFormat < ARTIFACT_FORMAT) {
         plan.write(
             paths.manifest,
@@ -566,6 +574,7 @@ export function migrate(options: MigrateOptions = {}): MigrateResult {
     }
 
     if (!options.dryRun) {
+        if (needsPersona) createPersonaIfAbsent(paths.root)
         plan.apply()
         if (legacy.length) {
             removeEmptyDirectories(paths.worklogs)

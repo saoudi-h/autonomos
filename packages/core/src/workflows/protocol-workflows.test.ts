@@ -439,3 +439,15 @@ describe('Bounded context and proportionate records (format 2)', () => {
         expect(PROTOCOL_TEMPLATE).toContain('worklogs-format-1')
     })
 })
+
+describe('Project communication', () => {
+    it('routes human prose and reusable feedback to the root persona', () => {
+        expect(session).toContain('read the root `PERSONA.md`')
+        expect(crystallize).toContain('Record each new or changed preference in root `PERSONA.md`')
+        expect(PROTOCOL_TEMPLATE).toContain('Internal protocol records follow Metadata Rules')
+        expect(PROTOCOL_TEMPLATE).toContain('adopt-persona (0.9.0-alpha)')
+        expect(PROTOCOL_TEMPLATE).toContain(
+            'append the ID once to `completedMigrations` after verification'
+        )
+    })
+})

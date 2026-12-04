@@ -26,6 +26,9 @@ autonomos init --dry-run
 ### `update`
 
 Update the project's Protocol to the latest version embedded in the CLI.
+On upgrade to 0.9, the CLI creates a heading-only root `PERSONA.md` if absent
+and reports the pending `adopt-persona` migration. Start an Autonomos session
+to finish the migration in a normal task.
 
 ```bash
 autonomos update
@@ -49,7 +52,7 @@ content. Drift is reported with the affected paths and can be repaired with
 unverifiable rather than incorrectly judged against the current release.
 
 It also reports context-budget findings: closed records left in `TASKS.md` or
-`ISSUES.md`, oversized registries, task entries, `AGENT.md` files and worklogs, and
+`ISSUES.md`, oversized registries, task entries, `AGENT.md` files, `PERSONA.md` and worklogs, and
 an outdated artifact format. They are advisory; `--strict` exits non-zero.
 
 Record loss compares `TASKS.md` and `ISSUES.md` with `HEAD` (or `--since <rev>`):
@@ -85,9 +88,10 @@ autonomos close SPIKE-02 --abandoned "superseded by PROTO-15"
 ### `migrate`
 
 Upgrade project records to the current artifact format, content-preserving and
-idempotent. Format 1 → 2 moves closed records to `archive/closed/`, quarantines
+idempotent. Upgrading from format 1 moves closed records to `archive/closed/`, quarantines
 existing worklogs in `archive/worklogs-format-1/`, repairs Markdown references and
-records `artifactFormat`. Untagged checked items move too, git-ignored worklogs stay
+records `artifactFormat`. Format 3 adds a heading-only `PERSONA.md` when absent
+and retains format 2 worklogs. Untagged checked items move too, git-ignored worklogs stay
 ignored, and closed records mentioning unfinished work are listed for review. Run
 `--dry-run` first with unrelated changes committed; rerun after merging into a
 checkout that holds git-ignored legacy worklogs. It ends with numbered next steps:
@@ -128,7 +132,8 @@ The CLI manages the `.autonomos/` directory in your project, which contains:
 - `ISSUES.md`: An optional intake registry, created on first use when a problem or proposal needs triage.
 - `worklogs/`: Directory for session logs.
 
-It also creates a root `AGENT.md` file if it doesn't exist, which serves as the primary context for AI agents.
+It creates root `AGENT.md` for operating guidance and root `PERSONA.md` for
+writing preferences if those files are absent.
 
 Optional project-owned `.autonomos/archive/`, `.autonomos/specs/` and `.autonomos/decisions/` directories
 are first-use artifacts, not empty directories created by `init`. `update`

@@ -24,6 +24,7 @@ import {
     type RecordLoss,
     type TaskReference,
 } from '@autonomos/core'
+import { pendingAgentMigrations } from '../agent-migrations'
 import { verifyProtocolArtifacts, type ArtifactIntegrity } from '../protocol-artifacts'
 
 interface StatusOptions {
@@ -57,7 +58,8 @@ export interface StatusResult {
     artifactIntegrity?: ArtifactIntegrity
     driftedArtifacts?: string[]
     artifactFormat?: number
-    /** Advisory context-budget findings (artifact format 2). */
+    pendingAgentMigrations?: string[]
+    /** Advisory context-budget findings. */
     budgetFindings?: BudgetFinding[]
     /** Records removed or shortened without their content being kept elsewhere. */
     recordLoss?: RecordLoss[]
@@ -342,6 +344,7 @@ export function status(options: StatusOptions = {}): StatusResult {
         artifactIntegrity: integrity.state,
         driftedArtifacts: integrity.driftedFiles,
         artifactFormat: manifestArtifactFormat(manifest),
+        pendingAgentMigrations: pendingAgentMigrations(manifest),
         budgetFindings: checkContextBudgets(cwd, {
             artifactFormat: manifestArtifactFormat(manifest),
         }),
