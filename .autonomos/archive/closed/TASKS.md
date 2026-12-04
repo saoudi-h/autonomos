@@ -128,3 +128,7 @@
 - [x] **[PROTO-19]** Show remaining work and unrecorded changes in CLI output (0.8.3) `Priority: 🟠` `Complexity: S` `Completed: 2026-11-09` — ISSUE-05
 - [x] **[PROTO-20]** Fix the round-4 tool gaps: same-ID kept content, moves, full follow-up list, next steps (0.8.4) `Priority: 🟠` `Complexity: S` `Completed: 2026-11-09` — ISSUE-05
 - [x] **[PROTO-21]** Treat context-budget findings as agent work, never owner decisions (0.8.5) `Priority: 🔵` `Complexity: S` `Completed: 2026-11-09` — ISSUE-05
+
+## Closed 2026-12-04
+
+- [x] **[PROTO-22]** Ship project communication persona and resumable agent migrations `Priority: 🟠` `Complexity: L` `Completed: 2026-12-04` — ISSUE-06, ISSUE-07. [Worklog](../../worklogs/2026-12-04-PROTO-22.md).

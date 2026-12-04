@@ -8,6 +8,8 @@ export const ManifestSchema = z.object({
     cliVersion: z.string().describe('Version of the CLI that last updated this project'),
     initializedAt: z.string().datetime().describe('ISO timestamp of project initialization'),
     lastUpdated: z.string().datetime().describe('ISO timestamp of last protocol update'),
+    migrationBaseVersion: z.string().optional(),
+    completedMigrations: z.array(z.string()).optional(),
     artifactFormat: z
         .number()
         .int()

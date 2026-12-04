@@ -13,6 +13,8 @@ import {
     isSamePath,
     listHarnesses,
     MANIFEST_FILE,
+    parseManifest,
+    PERSONA_FILE,
     PROTOCOL_FILE,
     PROTOCOL_TEMPLATE,
     PROTOCOL_VERSION,
@@ -26,7 +28,10 @@ import {
 // inlines this JSON, so the resolved value is always current.
 // (package.json import — inlined by the bundler)
 import packageJson from '../../package.json' with { type: 'json' }
+import { agentMigrationNotice, compareVersions, pendingAgentMigrations } from '../agent-migrations'
+import { createPersonaIfAbsent } from '../persona'
 import { getTargetArtifactFiles, getWorkflowsDir, WORKFLOW_FILES } from '../protocol-artifacts'
+import { update } from './update'
 const CLI_VERSION: string = packageJson.version
 
 interface InitOptions {
@@ -246,6 +251,20 @@ export async function init(options: InitOptions = {}): Promise<InitResult> {
         }
     }
 
+    const manifestPath = join(autonomosDir, MANIFEST_FILE)
+    const previous = existsSync(manifestPath)
+        ? parseManifest(readFileSync(manifestPath, 'utf8'))
+        : undefined
+    if (previous && compareVersions(previous.protocolVersion, PROTOCOL_VERSION) > 0) {
+        return {
+            success: false,
+            message: 'This project uses a newer protocol. Upgrade the CLI first.',
+            created,
+            warnings,
+            dryRun,
+        }
+    }
+
     // Compute the unique target directories
     const targets = resolveTargets(selectedHarnesses, cwd)
 
@@ -261,6 +280,8 @@ export async function init(options: InitOptions = {}): Promise<InitResult> {
             created.push(`${AUTONOMOS_DIR}/${MANIFEST_FILE} (update)`)
             created.push(`${AUTONOMOS_DIR}/${PROTOCOL_FILE} (update)`)
         }
+
+        if (!existsSync(join(cwd, PERSONA_FILE))) created.push(PERSONA_FILE)
 
         const agentPath = join(cwd, AGENT_FILE)
         if (!existsSync(agentPath)) {
@@ -285,6 +306,17 @@ export async function init(options: InitOptions = {}): Promise<InitResult> {
         }
     }
 
+    // Upgrading while adding a harness must preserve the migration state.
+    let upgraded = previous
+    if (previous && compareVersions(previous.protocolVersion, PROTOCOL_VERSION) < 0) {
+        const result = update({ cwd, harnesses: selectedHarnesses })
+        if (!result.success) {
+            return { success: false, message: result.message, created, warnings, dryRun }
+        }
+        upgraded = parseManifest(readFileSync(manifestPath, 'utf8'))
+        warnings.push(result.message)
+    }
+
     // Create .autonomos directory
     if (!existsSync(autonomosDir)) {
         mkdirSync(autonomosDir, { recursive: true })
@@ -299,8 +331,10 @@ export async function init(options: InitOptions = {}): Promise<InitResult> {
     }
 
     // Create manifest.json
-    const manifest = createManifest(CLI_VERSION)
-    const manifestPath = join(autonomosDir, MANIFEST_FILE)
+    if (createPersonaIfAbsent(cwd)) created.push(PERSONA_FILE)
+    const manifest = upgraded
+        ? { ...upgraded, cliVersion: CLI_VERSION, lastUpdated: new Date().toISOString() }
+        : createManifest(CLI_VERSION)
     writeFileSync(manifestPath, generateManifestContent(manifest))
     created.push(`${AUTONOMOS_DIR}/${MANIFEST_FILE}`)
 
@@ -405,7 +439,8 @@ export async function init(options: InitOptions = {}): Promise<InitResult> {
 
     return {
         success: true,
-        message: `Project initialized with Agent Protocol v${PROTOCOL_VERSION}${harnessMsg}`,
+        message:
+            `Project initialized with Agent Protocol v${PROTOCOL_VERSION}${harnessMsg}. ${agentMigrationNotice(pendingAgentMigrations(manifest))}`.trimEnd(),
         created,
         warnings,
         dryRun: false,

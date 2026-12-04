@@ -139,6 +139,17 @@ must exactly match the published artifacts. Project agents treat them as read-on
 `autonomos update` is the supported path to install another published version or
 repair local drift. Run `autonomos status` to check artifact integrity.
 
+### Adopting the project's writing voice
+
+`PERSONA.md` starts with a heading and grows as the owner gives reusable writing
+feedback. Agents consult it for prose addressed to people. Internal protocol
+records use the protocol conventions by default.
+
+After upgrading to 0.9, start an Autonomos session to finish `adopt-persona`.
+The agent moves applicable writing rules from the root and local `AGENT.md` files,
+preserves their scope, and records completion. `autonomos status` shows pending
+migrations until they are complete.
+
 ### Upgrading project records (artifact format)
 
 `autonomos update` never rewrites project records. When a protocol version changes
@@ -151,10 +162,12 @@ autonomos migrate
 autonomos status            # remaining findings → run /reconcile
 ```
 
-Format 1 → 2 moves completed tasks and closed issues to `.autonomos/archive/closed/`
+Upgrading from format 1 moves completed tasks and closed issues to `.autonomos/archive/closed/`
 and existing worklogs to `.autonomos/archive/worklogs-format-1/` (so they stop
 serving as examples), repairs Markdown references across the project and records
-`artifactFormat: 2`. Checked items without an ID tag move too, git-ignored worklogs
+the current artifact format. Format 3 also creates `PERSONA.md` when absent.
+For format 2 projects, `update` handles that step and retains the worklogs.
+Checked items without an ID tag move too, git-ignored worklogs
 stay ignored, and closed records that still mention unfinished work are listed so
 their follow-ups can move to open records. Nothing is deleted; a second run changes
 nothing, except quarantining legacy worklogs that arrive later (for example

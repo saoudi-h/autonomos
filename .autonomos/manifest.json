@@ -1,7 +1,11 @@
 {
-    "protocolVersion": "0.8.5-alpha",
-    "cliVersion": "0.8.4",
+    "protocolVersion": "0.9.0-alpha",
+    "cliVersion": "0.8.5",
     "initializedAt": "2026-01-06T21:50:00Z",
-    "lastUpdated": "2026-11-09T12:52:33.104Z",
-    "artifactFormat": 2
+    "lastUpdated": "2026-12-04T16:21:35.644Z",
+    "migrationBaseVersion": "0.8.5-alpha",
+    "completedMigrations": [
+        "adopt-persona"
+    ],
+    "artifactFormat": 3
 }

@@ -18,6 +18,8 @@ import {
 } from '@autonomos/core'
 
 import packageJson from '../../package.json' with { type: 'json' }
+import { agentMigrationNotice, compareVersions, pendingAgentMigrations } from '../agent-migrations'
+import { createPersonaIfAbsent } from '../persona'
 import {
     buildTargetFilename,
     getTargetArtifactFiles,
@@ -49,32 +51,6 @@ interface UpdateResult {
     cliOutdated?: boolean
     /** Harnesses that had workflow files installed (or refreshed) by this run. */
     touchedHarnesses?: string[]
-}
-
-/**
- * Compare two SemVer versions
- * Returns: -1 if a < b, 0 if a === b, 1 if a > b
- */
-function compareVersions(a: string, b: string): number {
-    const parse = (version: string) => {
-        const [numeric = '', prerelease] = version.split('-', 2)
-        return { parts: numeric.split('.').map(Number), prerelease }
-    }
-    const aVersion = parse(a)
-    const bVersion = parse(b)
-
-    for (let i = 0; i < 3; i++) {
-        const aNum = aVersion.parts[i] ?? 0
-        const bNum = bVersion.parts[i] ?? 0
-        if (aNum < bNum) return -1
-        if (aNum > bNum) return 1
-    }
-
-    if (aVersion.prerelease === bVersion.prerelease) return 0
-    if (aVersion.prerelease === undefined) return 1
-    if (bVersion.prerelease === undefined) return -1
-
-    return aVersion.prerelease.localeCompare(bVersion.prerelease)
 }
 
 /**
@@ -296,10 +272,17 @@ export function update(options: UpdateOptions = {}): UpdateResult {
     // precisely to repair a pinned-but-unresolvable version.
     const devDepNote = refreshDevDependency(cwd)
 
+    const protocolPath = join(autonomosDir, PROTOCOL_FILE)
+
     // Compare versions
     const comparison = compareVersions(currentVersion, PROTOCOL_VERSION)
 
     if (comparison === 0) {
+        createPersonaIfAbsent(cwd)
+        const restoreProtocol =
+            !existsSync(protocolPath) || readFileSync(protocolPath, 'utf8') !== PROTOCOL_TEMPLATE
+        if (restoreProtocol) writeFileSync(protocolPath, PROTOCOL_TEMPLATE)
+
         // Workflows are executable artifacts, so refresh installed harnesses
         // even when the protocol specification itself is already current.
         let updatedTargets: string[] = []
@@ -319,6 +302,7 @@ export function update(options: UpdateOptions = {}): UpdateResult {
         const newlyInstalled = writeHarnessWorkflows(cwd, requestedHarnesses, workflowsDir)
 
         if (
+            restoreProtocol ||
             manifest.cliVersion !== CLI_VERSION ||
             updatedTargets.length > 0 ||
             newlyInstalled.length > 0
@@ -340,7 +324,8 @@ export function update(options: UpdateOptions = {}): UpdateResult {
         const devDepMsg = devDepNote ? ` ${devDepNote}` : ''
         return {
             success: true,
-            message: `Already up to date (Protocol v${PROTOCOL_VERSION}).${workflowMsg}${installedMsg}${devDepMsg}`,
+            message:
+                `Already up to date (Protocol v${PROTOCOL_VERSION}).${workflowMsg}${installedMsg}${devDepMsg} ${agentMigrationNotice(pendingAgentMigrations(manifest))}`.trimEnd(),
             previousVersion: currentVersion,
             newVersion: PROTOCOL_VERSION,
             touchedHarnesses: [...updatedTargets, ...newlyInstalled],
@@ -358,18 +343,22 @@ export function update(options: UpdateOptions = {}): UpdateResult {
         }
     }
 
+    const format = manifestArtifactFormat(manifest)
+    createPersonaIfAbsent(cwd)
+
     // Update Protocol (comparison < 0)
-    const protocolPath = join(autonomosDir, PROTOCOL_FILE)
     writeFileSync(protocolPath, PROTOCOL_TEMPLATE)
 
     // Update manifest
     const updatedManifest: Manifest = {
         ...manifest,
         protocolVersion: PROTOCOL_VERSION,
+        migrationBaseVersion: manifest.migrationBaseVersion ?? currentVersion,
+        // Format 3 adds the persona. Format 1 still needs its separate record migration.
+        ...(format === 2 ? { artifactFormat: 3 } : {}),
         cliVersion: CLI_VERSION,
         lastUpdated: new Date().toISOString(),
     }
-    writeFileSync(manifestPath, generateManifestContent(updatedManifest))
 
     // Update workflow files in active harnesses
     const updatedTargets: string[] = []
@@ -390,19 +379,22 @@ export function update(options: UpdateOptions = {}): UpdateResult {
         : (options.harnesses ?? [])
     const newlyInstalled = writeHarnessWorkflows(cwd, requestedHarnesses, workflowsDir)
 
+    writeFileSync(manifestPath, generateManifestContent(updatedManifest))
+
     const harnessInfo =
         updatedTargets.length > 0 ? ` (updated workflows in ${updatedTargets.join(', ')})` : ''
     const installedInfo =
         newlyInstalled.length > 0 ? ` (installed: ${newlyInstalled.join(', ')})` : ''
     const devDepInfo = devDepNote ? ` ${devDepNote}` : ''
     const formatInfo =
-        manifestArtifactFormat(manifest) < ARTIFACT_FORMAT
+        manifestArtifactFormat(updatedManifest) < ARTIFACT_FORMAT
             ? ` Project records still use artifact format ${manifestArtifactFormat(manifest)}: run \`autonomos migrate --dry-run\`, then \`autonomos migrate\`, then \`/reconcile\` on the reported findings.`
             : ''
 
     return {
         success: true,
-        message: `Protocol updated: v${currentVersion} → v${PROTOCOL_VERSION}${harnessInfo}${installedInfo}${devDepInfo}${formatInfo}`,
+        message:
+            `Protocol updated: v${currentVersion} → v${PROTOCOL_VERSION}${harnessInfo}${installedInfo}${devDepInfo}${formatInfo} ${agentMigrationNotice(pendingAgentMigrations(updatedManifest))}`.trimEnd(),
         previousVersion: currentVersion,
         newVersion: PROTOCOL_VERSION,
         touchedHarnesses: [...updatedTargets, ...newlyInstalled],

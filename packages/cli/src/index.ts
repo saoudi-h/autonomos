@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { Command } from 'commander'
 import pc from 'picocolors'
+import { agentMigrationNotice } from './agent-migrations'
 
 import { PROTOCOL_VERSION } from '@autonomos/core'
 import { agents } from './commands/agents'
@@ -69,6 +70,7 @@ This command creates the following structure:
   ├── ${pc.white('TASKS.md')}         # Task registry
   └── ${pc.blue('worklogs/')}        # Session logs directory
   ${pc.white('AGENT.md')}             # Project context file (at root)
+  ${pc.white('PERSONA.md')}           # Project voice (at root, starts with no rules)
 
 Additionally, when one or more harnesses are selected, the protocol workflow
 files (session / task / issue / adopt / reconcile / design / crystallize) are installed at the harness-specific
@@ -311,6 +313,9 @@ ${pc.bold('Examples:')}
                     `   Closed records still mentioning unfinished work (${result.closedFollowUps.length}): ${result.closedFollowUps.join(', ')}`
                 )
         }
+        const migrationNotice = agentMigrationNotice(result.pendingAgentMigrations ?? [])
+        if (migrationNotice) console.log(`\n${pc.yellow(migrationNotice)}`)
+
         const findings = result.budgetFindings ?? []
         console.log(
             `\n${pc.bold('📏 Context budgets:')} ${findings.length ? pc.yellow(`${findings.length} finding(s)`) : pc.green('within budget')} ${pc.dim(`(artifact format ${result.artifactFormat})`)}`
@@ -399,12 +404,13 @@ program
     .addHelpText(
         'after',
         `
-Mechanical, content-preserving upgrade (format 1 → 2):
+Mechanical, content-preserving upgrade to artifact format 3:
   - completed tasks (including checked items without a **[ID]** tag) and
     closed issues move to .autonomos/archive/closed/
-  - existing worklogs move to .autonomos/archive/worklogs-format-1/ so they
+  - format 1 worklogs move to .autonomos/archive/worklogs-format-1/ so they
     stop serving as examples for new worklogs
   - Markdown references to moved files are repaired across the project
+  - PERSONA.md is created when upgrading older records if it is absent
   - the archive index and manifest record the change
   - git-ignored worklogs stay ignored at their new location
 Nothing is deleted or rewritten. Commit unrelated changes first (registering the

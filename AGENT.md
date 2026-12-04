@@ -3,7 +3,7 @@ name: 'Autonomos'
 type: 'project'
 status: 'active'
 stack: ['Node.js', 'TypeScript', 'TurboRepo', 'pnpm', 'Commander.js', 'Vitest', 'tsdown']
-protocol: '0.8.5-alpha'
+protocol: '0.9.0-alpha'
 ---
 
 # AGENT CONTEXT: Autonomos
@@ -16,7 +16,8 @@ Autonomos is a project dedicated to defining and implementing a robust, structur
 
 - **Commits:** Conventional Commits (feat, fix, docs, refactor, chore, style, test, ci, build). Always specify package scope (e.g., \`feat(cli): ...\`).
 - **Linting:** Strict linting and type-checking must pass before every commit.
-- **Language:** English (US) for all documentation and code.
+- **Language:** Use US English in code.
+- **Project voice:** Read root `PERSONA.md` before writing prose for people.
 - **Protocol design:** Keep the contract tool-neutral, low-friction, and usable without specialized infrastructure. New mandatory artifacts or metadata require evidence that the simpler Markdown workflow is insufficient.
 - **Package releases:** Use the Changesets flow in `.github/workflows/release.yml` and npm trusted publishing (OIDC) on GitHub-hosted runners. Keep Core/CLI coordinated and the published CLI's Core dependency exact; do not restore long-lived npm tokens or publish from an agent workstation.
 

@@ -198,7 +198,7 @@ describe('records commands', () => {
                 'Data in [results](../.autonomos/archive/worklogs-format-1/results.json).\n'
             )
             expect(read('archive', 'README.md')).toContain('`worklogs-format-1/`')
-            expect(JSON.parse(read('manifest.json')).artifactFormat).toBe(2)
+            expect(JSON.parse(read('manifest.json')).artifactFormat).toBe(3)
 
             const after = readTaskRegistry(root, { history: true })
             const ids = (r: typeof before): string[] =>
@@ -231,7 +231,7 @@ describe('records commands', () => {
                 `${read('TASKS.md')}- [x] **[T-9]** Late \`Priority: 🔵\`\n`
             )
             const again = migrate({ cwd: root, date: '2026-11-09' })
-            expect(again.message).toBe('Archived records left in current context (format 2).')
+            expect(again.message).toBe('Archived records left in current context (format 3).')
             expect(again.closedTasks).toEqual(['T-9'])
             expect(again.nextSteps.join(' ')).toContain('autonomos close <ID>')
             expect(read('archive', 'README.md').match(/`closed\/`/g)).toHaveLength(1)

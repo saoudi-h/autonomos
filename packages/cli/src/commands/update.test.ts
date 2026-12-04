@@ -6,6 +6,7 @@ import { PROTOCOL_VERSION, type Manifest } from '@autonomos/core'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import packageJson from '../../package.json' with { type: 'json' }
+import { status } from './status'
 import { update } from './update'
 
 describe('update', () => {
@@ -35,6 +36,7 @@ describe('update', () => {
         const updatedManifest = JSON.parse(readFileSync(manifestPath, 'utf-8')) as Manifest
         expect(result.message).toContain('Refreshed workflows')
         expect(updatedManifest.cliVersion).toBe(packageJson.version)
+        expect(status({ cwd: root }).artifactIntegrity).toBe('valid')
         expect(updatedManifest.lastUpdated).not.toBe(manifest.lastUpdated)
         expect(readFileSync(workflowPath, 'utf-8')).toContain(
             'self-contained answer to the original request'
@@ -73,6 +75,43 @@ describe('update', () => {
 
         expect(result.message).toContain(`v0.3.0-alpha → v${PROTOCOL_VERSION}`)
         expect(updatedManifest.protocolVersion).toBe(PROTOCOL_VERSION)
+    })
+
+    it('keeps persona adoption pending across CLI runs until the agent records completion', () => {
+        root = mkdtempSync(join(tmpdir(), 'autonomos-update-'))
+        const manifestPath = join(root, '.autonomos', 'manifest.json')
+        const personaPath = join(root, 'PERSONA.md')
+        const worklog = join(root, '.autonomos', 'worklogs', '2026-01-01-T-1.md')
+        mkdirSync(join(root, '.autonomos', 'worklogs'), { recursive: true })
+        writeFileSync(worklog, '# Format 2 evidence\n')
+        writeFileSync(
+            manifestPath,
+            JSON.stringify({
+                protocolVersion: '0.8.5-alpha',
+                cliVersion: '0.8.4',
+                initializedAt: '2026-01-01T00:00:00.000Z',
+                lastUpdated: '2026-01-01T00:00:00.000Z',
+                artifactFormat: 2,
+            } satisfies Manifest)
+        )
+
+        expect(update({ cwd: root }).message).toContain('Agent migrations pending: adopt-persona')
+        expect(readFileSync(personaPath, 'utf8')).toBe('# Project Persona\n')
+        expect(readFileSync(worklog, 'utf8')).toBe('# Format 2 evidence\n')
+        const upgraded = JSON.parse(readFileSync(manifestPath, 'utf8')) as Manifest
+        expect(upgraded.artifactFormat).toBe(3)
+        expect(upgraded.migrationBaseVersion).toBe('0.8.5-alpha')
+        expect(status({ cwd: root }).pendingAgentMigrations).toEqual(['adopt-persona'])
+        expect(update({ cwd: root }).message).toContain('Agent migrations pending: adopt-persona')
+
+        writeFileSync(personaPath, '# Project Persona\n- Keep contributor replies brief.\n')
+        writeFileSync(
+            manifestPath,
+            JSON.stringify({ ...upgraded, completedMigrations: ['adopt-persona'] })
+        )
+        expect(update({ cwd: root }).message).not.toContain('Agent migrations pending')
+        expect(status({ cwd: root }).pendingAgentMigrations).toEqual([])
+        expect(readFileSync(personaPath, 'utf8')).toContain('Keep contributor replies brief.')
     })
 
     it('preserves project-owned specifications and decisions during update', () => {
