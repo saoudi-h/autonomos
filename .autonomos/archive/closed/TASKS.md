@@ -133,3 +133,4 @@
 
 - [x] **[PROTO-22]** Ship project communication persona and resumable agent migrations `Priority: 🟠` `Complexity: L` `Completed: 2026-12-04` — ISSUE-06, ISSUE-07. [Worklog](../../worklogs/2026-12-04-PROTO-22.md).
 - [x] **[PROTO-23]** Publish protocol 0.9 and validate persona adoption in consumer repositories `Priority: 🟠` `Complexity: L` `Completed: 2026-12-04` — PROTO-22. [Worklog](../../worklogs/2026-12-04-PROTO-23.md).
+- [x] **[PROTO-24]** Roll out Autonomos 0.9 to clean consumer repositories `Priority: 🟠` `Complexity: L` `Completed: 2026-12-04`. [Worklog](../../worklogs/2026-12-04-PROTO-24.md).
