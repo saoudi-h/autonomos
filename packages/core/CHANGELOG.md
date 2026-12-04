@@ -1,5 +1,11 @@
 # @autonomos/core
 
+## 0.9.0
+
+### Minor Changes
+
+- [#29](https://github.com/saoudi-h/autonomos/pull/29) [`ceffad1`](https://github.com/saoudi-h/autonomos/commit/ceffad14c82fe285399aff508bb6856429c5bea4) Thanks [@saoudi-h](https://github.com/saoudi-h)! - Ship protocol 0.9.0-alpha with a project-owned PERSONA.md, captured writing preferences, and resumable agent migrations for upgrading projects.
+
 ## 0.8.5
 
 ### Patch Changes
