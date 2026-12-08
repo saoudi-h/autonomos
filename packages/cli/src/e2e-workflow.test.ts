@@ -32,8 +32,18 @@ afterAll(() => {
 describe('E2E init → update → status', () => {
     let root: string
     const dot = (...parts: string[]): string => join(root, '.autonomos', ...parts)
-    const run = (...args: string[]) =>
-        spawnSync(process.execPath, [CLI, ...args], { cwd: root, encoding: 'utf8' })
+    // The CLI colorizes output when CI is present; assertions must not depend on raw bytes.
+    const ESC = String.fromCharCode(27)
+    const stripAnsi = (text: string): string =>
+        text.replace(new RegExp(`${ESC}\\[[0-9;]*m`, 'g'), '')
+    const run = (...args: string[]) => {
+        const result = spawnSync(process.execPath, [CLI, ...args], { cwd: root, encoding: 'utf8' })
+        return {
+            ...result,
+            stdout: stripAnsi(result.stdout),
+            stderr: stripAnsi(result.stderr),
+        }
+    }
 
     beforeEach(() => {
         root = mkdtempSync(join(tmpdir(), 'autonomos-e2e-'))
@@ -50,10 +60,22 @@ describe('E2E init → update → status', () => {
         expect(existsSync(dot(PROTOCOL_FILE))).toBe(true)
 
         const git = (...args: string[]) =>
-            spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], {
-                cwd: root,
-                encoding: 'utf8',
-            })
+            spawnSync(
+                'git',
+                [
+                    '-c',
+                    'user.name=t',
+                    '-c',
+                    'user.email=t@t',
+                    '-c',
+                    'commit.gpgsign=false',
+                    ...args,
+                ],
+                {
+                    cwd: root,
+                    encoding: 'utf8',
+                }
+            )
         expect(git('init', '-q').status).toBe(0)
         expect(git('add', '-A').status).toBe(0)
         expect(git('commit', '-qm', 'init').status).toBe(0)
@@ -107,27 +129,56 @@ describe('E2E init → update → status', () => {
         )
         expect(readFileSync(dot('TASKS.md'), 'utf8')).toContain('[E-01]')
 
+        // The registry entry still has no file of its own; migrate is the remedy.
+        expect(run('migrate').status).toBe(0)
+        expect(existsSync(dot('tasks', 'E-01.md'))).toBe(true)
+
         const final = run('status', '--strict')
         expect(final.status).toBe(0)
         expect(final.stdout).toContain('Artifacts match the published protocol version')
     })
 
-    it('splits initialized records into files, then becomes idempotent', () => {
+    it('initializes with the bootstrap task already split, and migrate absorbs late registry entries', () => {
         expect(run('init', '--harness', 'claude-code', '--no-prompt', '--no-install').status).toBe(
             0
+        )
+        expect(existsSync(dot('tasks', 'INIT-01.md'))).toBe(true)
+        expect(readFileSync(dot('TASKS.md'), 'utf8')).not.toContain('INIT-01')
+
+        // A record written the legacy way still gets absorbed by migrate.
+        writeFileSync(
+            dot('TASKS.md'),
+            '- [ ] **[LEGACY-01]** Late registry entry `Priority: 🔵` `Complexity: S`\n'
         )
 
         const dryRun = run('migrate', '--dry-run')
         expect(dryRun.status).toBe(0)
-        expect(dryRun.stdout).toContain('Open records converted to files:')
+        expect(dryRun.stdout).toContain('Open records converted to files: 1')
+        expect(existsSync(dot('tasks', 'LEGACY-01.md'))).toBe(false)
 
         const migrate = run('migrate')
         expect(migrate.status).toBe(0)
-        expect(migrate.stdout).toContain('Open records converted to files:')
+        expect(migrate.stdout).toContain('Open records converted to files: 1')
+        expect(existsSync(dot('tasks', 'LEGACY-01.md'))).toBe(true)
         expect(JSON.parse(readFileSync(dot('manifest.json'), 'utf8')).artifactFormat).toBe(5)
 
         const again = run('migrate')
         expect(again.status).toBe(0)
         expect(again.stdout).toContain('nothing to move')
+    })
+
+    it('fails strict status while an open record lives only in the legacy registry', () => {
+        expect(run('init', '--harness', 'claude-code', '--no-prompt', '--no-install').status).toBe(
+            0
+        )
+        writeFileSync(
+            dot('TASKS.md'),
+            '- [ ] **[ONLY-01]** Registry only `Priority: 🔵` `Complexity: S`\n'
+        )
+
+        const strict = run('status', '--strict')
+        expect(strict.status).toBe(1)
+        expect(strict.stdout).toContain('ONLY-01')
+        expect(strict.stdout).toContain('autonomos migrate')
     })
 })

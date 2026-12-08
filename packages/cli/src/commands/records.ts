@@ -625,13 +625,10 @@ function planConvertClosedFiles(
 
 /** Split current registries into one open-record file each; legacy stays as fallback. */
 function planConvertOpenFiles(plan: Plan, paths: Paths, mapPath: PathMapper): number {
-    const known = new Set(
-        [...readOpenRecords(paths.root, 'task'), ...readOpenRecords(paths.root, 'issue')].map(
-            record => record.id
-        )
-    )
     let converted = 0
     for (const kind of ['task', 'issue'] as const) {
+        // Known IDs are per kind: a task and an issue may legitimately share one ID.
+        const known = new Set(readOpenRecords(paths.root, kind).map(record => record.id))
         const text = plan.read(kind === 'task' ? paths.tasks : paths.issues)
         if (text === undefined) continue
         const entries =

@@ -10,9 +10,13 @@ export const TASKS_TEMPLATE = `# PROJECT TASKS & ROADMAP
 
 ## 🚀 Current work
 
-- [ ] **[INIT-01]** Review project context and structure \`Priority: 🔵\` \`Complexity: S\`
+*(Open tasks live in \`tasks/<ID>.md\`; this file is the legacy view. Run \`autonomos tasks\` for the current list.)*
 
 ## 🔮 Backlog
 
 *(Add future tasks here)*
+`
+
+/** Bootstrap task written by `init` as its own open-record file (artifact format 5). */
+export const INIT_01_TEMPLATE = `- [ ] **[INIT-01]** Review project context and structure \`Priority: 🔵\` \`Complexity: S\`
 `

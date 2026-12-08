@@ -10,9 +10,11 @@ import {
     findProjectRoot,
     generateAgentTemplate,
     generateManifestContent,
+    INIT_01_TEMPLATE,
     isSamePath,
     listHarnesses,
     MANIFEST_FILE,
+    OPEN_TASKS_DIR,
     parseManifest,
     PERSONA_FILE,
     PROTOCOL_FILE,
@@ -276,6 +278,7 @@ export async function init(options: InitOptions = {}): Promise<InitResult> {
             created.push(`${AUTONOMOS_DIR}/${MANIFEST_FILE}`)
             created.push(`${AUTONOMOS_DIR}/${PROTOCOL_FILE}`)
             created.push(`${AUTONOMOS_DIR}/${TASKS_FILE}`)
+            created.push(`${AUTONOMOS_DIR}/${OPEN_TASKS_DIR}/INIT-01.md`)
         } else {
             created.push(`${AUTONOMOS_DIR}/${MANIFEST_FILE} (update)`)
             created.push(`${AUTONOMOS_DIR}/${PROTOCOL_FILE} (update)`)
@@ -343,11 +346,18 @@ export async function init(options: InitOptions = {}): Promise<InitResult> {
     writeFileSync(protocolPath, PROTOCOL_TEMPLATE)
     created.push(`${AUTONOMOS_DIR}/${PROTOCOL_FILE}`)
 
-    // Create TASKS.md (only if it doesn't exist)
+    // Create TASKS.md (only if it doesn't exist). The bootstrap task gets its
+    // own open-record file so a fresh project already matches artifact format 5.
     const tasksPath = join(autonomosDir, TASKS_FILE)
     if (!existsSync(tasksPath)) {
         writeFileSync(tasksPath, TASKS_TEMPLATE)
         created.push(`${AUTONOMOS_DIR}/${TASKS_FILE}`)
+        const initTaskPath = join(autonomosDir, OPEN_TASKS_DIR, 'INIT-01.md')
+        if (!existsSync(initTaskPath)) {
+            mkdirSync(dirname(initTaskPath), { recursive: true })
+            writeFileSync(initTaskPath, INIT_01_TEMPLATE)
+            created.push(`${AUTONOMOS_DIR}/${OPEN_TASKS_DIR}/INIT-01.md`)
+        }
     } else {
         warnings.push(`${TASKS_FILE} already exists, skipping.`)
     }

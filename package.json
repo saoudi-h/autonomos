@@ -10,11 +10,13 @@
         "format:check": "prettier \"**/*\" --ignore-unknown --list-different",
         "format:fix": "prettier \"**/*\" --ignore-unknown --list-different --write",
         "clean": "turbo clean && rimraf node_modules",
+        "test": "pnpm --filter @autonomos/core run test:run && pnpm --filter @autonomos/cli run test:run",
         "version": "changeset version",
         "release": "changeset publish",
         "typecheck": "turbo typecheck",
         "prepare": "husky",
-        "pre-commit": "turbo pre-commit --concurrency=1"
+        "pre-commit": "turbo pre-commit --concurrency=1",
+        "autonomos": "autonomos"
     },
     "devDependencies": {
         "@commitlint/cli": "^20.2.0",
@@ -38,7 +40,8 @@
         "turbo": "^2.7.2",
         "typescript": "^5.9.3",
         "unplugin-unused": "^0.5.7",
-        "vite-tsconfig-paths": "^6.0.3"
+        "vite-tsconfig-paths": "^6.0.3",
+        "@autonomos/cli": "^0.10.0"
     },
     "packageManager": "pnpm@10.27.0",
     "engines": {

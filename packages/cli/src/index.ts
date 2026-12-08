@@ -500,7 +500,7 @@ program
     .addHelpText(
         'after',
         `
-Mechanical, content-preserving upgrade to artifact format 3:
+Mechanical, content-preserving upgrade to the current artifact format (5):
   - completed tasks (including checked items without a **[ID]** tag) and
     closed issues move to .autonomos/archive/closed/
   - format 1 worklogs move to .autonomos/archive/worklogs-format-1/ so they

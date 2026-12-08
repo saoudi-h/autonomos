@@ -221,6 +221,21 @@ describe('records commands', () => {
             expect(existsSync(dot('worklogs', '2026-11-09-T-2.md'))).toBe(true)
         })
 
+        it('converts an open task and issue that share one ID into separate files', () => {
+            writeFileSync(
+                dot('TASKS.md'),
+                '- [ ] **[SAME-1]** Open task `Priority: 🔵` `Complexity: S`\n'
+            )
+            writeFileSync(dot('ISSUES.md'), '## [SAME-1] Open issue\n\n- **Type:** problem\n')
+
+            const result = migrate({ cwd: root, date: '2026-11-08' })
+
+            expect(result.success).toBe(true)
+            expect(result.convertedOpenFiles).toBe(2)
+            expect(read('tasks', 'SAME-1.md')).toContain('[SAME-1]** Open task')
+            expect(read('issues', 'SAME-1.md')).toContain('[SAME-1] Open issue')
+        })
+
         it('archives late closed records without re-indexing a reworded archive index', () => {
             migrate({ cwd: root, date: '2026-11-08' })
             writeFileSync(
@@ -241,7 +256,10 @@ describe('records commands', () => {
 
     describe('migrate with git', () => {
         const gitIn = (...args: string[]): string =>
-            execFileSync('git', args, { cwd: root, encoding: 'utf8' })
+            execFileSync('git', ['-c', 'commit.gpgsign=false', ...args], {
+                cwd: root,
+                encoding: 'utf8',
+            })
 
         it('keeps ignored worklogs ignored and quarantines late arrivals', () => {
             gitIn('init', '-q')
@@ -273,7 +291,10 @@ describe('records commands', () => {
 
     describe('status record loss', () => {
         const gitIn = (...args: string[]): string =>
-            execFileSync('git', args, { cwd: root, encoding: 'utf8' })
+            execFileSync('git', ['-c', 'commit.gpgsign=false', ...args], {
+                cwd: root,
+                encoding: 'utf8',
+            })
         const commit = (message: string): void => {
             gitIn('add', '-A')
             gitIn('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', message)
@@ -407,11 +428,15 @@ describe('artifact format 4', () => {
     let root: string
     const dot = (...parts: string[]): string => join(root, '.autonomos', ...parts)
     const gitIn = (...args: string[]): string =>
-        execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], {
-            cwd: root,
-            encoding: 'utf8',
-            stdio: ['ignore', 'pipe', 'ignore'],
-        })
+        execFileSync(
+            'git',
+            ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args],
+            {
+                cwd: root,
+                encoding: 'utf8',
+                stdio: ['ignore', 'pipe', 'ignore'],
+            }
+        )
 
     function initialize(format: number): void {
         root = mkdtempSync(join(tmpdir(), 'autonomos-format4-'))

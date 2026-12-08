@@ -134,6 +134,22 @@ describe('init', () => {
         expect(existsSync(join(root, '.autonomos', 'decisions'))).toBe(false)
     })
 
+    it('writes the bootstrap task as its own open-record file, not into the legacy registry', async () => {
+        root = buildTree()
+        const result = await init({
+            cwd: root,
+            noPrompt: true,
+            noInstall: true,
+            harnesses: ['claude-code'],
+            interactiveOverride: false,
+        })
+        expect(result.success).toBe(true)
+        const bootstrap = join(root, '.autonomos', 'tasks', 'INIT-01.md')
+        expect(existsSync(bootstrap)).toBe(true)
+        expect(readFileSync(bootstrap, 'utf8')).toContain('[INIT-01]')
+        expect(readFileSync(join(root, '.autonomos', 'TASKS.md'), 'utf8')).not.toContain('INIT-01')
+    })
+
     it('preserves project-owned knowledge when adding a harness to an initialized project', async () => {
         root = buildTree()
         mkdirSync(join(root, '.autonomos', 'worklogs'), { recursive: true })
