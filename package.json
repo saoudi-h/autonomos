@@ -15,8 +15,7 @@
         "release": "changeset publish",
         "typecheck": "turbo typecheck",
         "prepare": "husky",
-        "pre-commit": "turbo pre-commit --concurrency=1",
-        "autonomos": "autonomos"
+        "pre-commit": "turbo pre-commit --concurrency=1"
     },
     "devDependencies": {
         "@commitlint/cli": "^20.2.0",
@@ -40,8 +39,7 @@
         "turbo": "^2.7.2",
         "typescript": "^5.9.3",
         "unplugin-unused": "^0.5.7",
-        "vite-tsconfig-paths": "^6.0.3",
-        "@autonomos/cli": "^0.10.0"
+        "vite-tsconfig-paths": "^6.0.3"
     },
     "packageManager": "pnpm@10.27.0",
     "engines": {
