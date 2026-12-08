@@ -10,7 +10,7 @@
         "format:check": "prettier \"**/*\" --ignore-unknown --list-different",
         "format:fix": "prettier \"**/*\" --ignore-unknown --list-different --write",
         "clean": "turbo clean && rimraf node_modules",
-        "test": "pnpm --filter @autonomos/core run test:run && pnpm --filter @autonomos/cli run test:run",
+        "test": "pnpm build && pnpm --filter @autonomos/core run test:run && pnpm --filter @autonomos/cli run test:run",
         "version": "changeset version",
         "release": "changeset publish",
         "typecheck": "turbo typecheck",

@@ -4,6 +4,10 @@ import { defineConfig } from 'vitest/config'
 
 const config: ViteUserConfig = defineConfig({
     ...base,
+    test: {
+        ...base.test,
+        globalSetup: ['./src/test-global-setup.ts'],
+    },
 })
 
 export default config
