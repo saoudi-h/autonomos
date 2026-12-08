@@ -19,8 +19,7 @@ const FIXTURE_DIR = join(CLI_DIR, '.e2e-workflow')
 const CLI = join(FIXTURE_DIR, 'index.mjs')
 
 beforeAll(() => {
-    const build = spawnSync('pnpm', ['run', 'build'], { cwd: CLI_DIR, encoding: 'utf8' })
-    expect(build.status).toBe(0)
+    // The build itself runs once in test-global-setup.ts; suites only copy it.
     mkdirSync(FIXTURE_DIR, { recursive: true })
     copyFileSync(join(CLI_DIR, 'dist', 'index.mjs'), CLI)
 })
