@@ -1,0 +1,1 @@
+- [ ] **[FUTURE-03]** Web dashboard for project task visualization `Priority: ⚪` `Complexity: XL`

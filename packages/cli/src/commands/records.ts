@@ -10,7 +10,7 @@ import {
     unlinkSync,
     writeFileSync,
 } from 'node:fs'
-import { dirname, join, relative, sep } from 'node:path'
+import { basename, dirname, join, relative, sep } from 'node:path'
 
 import {
     appendToClosedRegistry,
@@ -20,9 +20,15 @@ import {
     AUTONOMOS_DIR,
     checkContextBudgets,
     CLOSED_DIR,
+    CLOSED_ISSUES_DIR,
+    CLOSED_TASKS_DIR,
+    closedFileName,
+    closedRecordKey,
     dedentEntry,
+    dedupeClosed,
     extractIssues,
     extractTasks,
+    findClosedEntries,
     findProjectRoot,
     generateManifestContent,
     isClosedIssueStatus,
@@ -31,23 +37,33 @@ import {
     MANIFEST_FILE,
     manifestArtifactFormat,
     mentionsUnfinishedWork,
+    OPEN_ISSUES_DIR,
+    OPEN_TASKS_DIR,
+    parseClosedEntries,
+    parseClosedFiles,
     parseIssueEntries,
     parseManifest,
     parseTaskEntries,
     PERSONA_FILE,
     prefixMapper,
+    readOpenRecords,
     relocateLinks,
     relocateRootMentions,
+    serializeClosedFile,
     stampAbandoned,
     stampCompleted,
     TASKS_FILE,
     WORKLOGS_DIR,
     type BudgetFinding,
+    type ClosedFileInput,
+    type IssueEntry,
     type Manifest,
     type PathMapper,
+    type TaskEntry,
 } from '@autonomos/core'
 
 import { createPersonaIfAbsent } from '../persona'
+import { readClosedLayout } from './closed'
 
 interface Paths {
     root: string
@@ -58,6 +74,8 @@ interface Paths {
     closedDir: string
     closedTasks: string
     closedIssues: string
+    openTasks: string
+    openIssues: string
     worklogs: string
     legacyWorklogs: string
     archiveIndex: string
@@ -77,6 +95,8 @@ function resolvePaths(cwd: string): Paths {
         closedDir,
         closedTasks: join(closedDir, TASKS_FILE),
         closedIssues: join(closedDir, ISSUES_FILE),
+        openTasks: join(autonomos, OPEN_TASKS_DIR),
+        openIssues: join(autonomos, OPEN_ISSUES_DIR),
         worklogs: join(autonomos, WORKLOGS_DIR),
         legacyWorklogs: join(archive, LEGACY_WORKLOGS_DIR),
         archiveIndex: join(archive, ARCHIVE_INDEX_FILE),
@@ -128,6 +148,32 @@ class Plan {
     }
 }
 
+/** Names already on disk or planned, so a same-day duplicate gets -2, -3, ... */
+function closedFileNames(plan: Plan, dir: string): string[] {
+    const onDisk: string[] = (() => {
+        try {
+            return readdirSync(dir).filter(name => name.endsWith('.md'))
+        } catch {
+            return []
+        }
+    })()
+    const planned = [...plan.writes.keys()]
+        .filter(path => dirname(path) === dir)
+        .map(path => basename(path))
+    return [...new Set([...onDisk, ...planned])]
+}
+
+/** Format-4 closure date: the task stamp, a moved/Closed group, or fallback. */
+function closureDate(text: string, headings: string[], fallback: string): string {
+    const stamped = text.match(/\b(?:Completed|Abandoned):\s*(\d{4}-\d{2}-\d{2})/)?.[1]
+    if (stamped) return stamped
+    for (const heading of [...headings].reverse()) {
+        const grouped = heading.match(/(?:moved|Closed)\s+(\d{4}-\d{2}-\d{2})/)?.[1]
+        if (grouped) return grouped
+    }
+    return fallback
+}
+
 interface ClosedRecords {
     tasks: string[]
     issues: string[]
@@ -151,54 +197,115 @@ function planClose(
         groupByHeading?: string
         /** Fixed group heading, e.g. `Closed 2026-11-08`. */
         heading?: string
+        /** Artifact format 4: write one file per record instead of appending. */
+        files?: { date: string }
+        /** Artifact format 5: sources come from per-record open files. */
+        sourceTexts?: { tasks?: string; issues?: string }
+        openFiles?: boolean
     } = {}
 ): ClosedRecords {
     const closed: ClosedRecords = { tasks: [], issues: [], followUps: [] }
     const relocate = (text: string): string =>
         relocateLinks(text, paths.autonomos, paths.closedDir, options.mapPath)
+    const writeFiles = (
+        kind: 'task' | 'issue',
+        entries: { id: string; text: string; headings?: string[] }[]
+    ): void => {
+        const subdir = kind === 'task' ? CLOSED_TASKS_DIR : CLOSED_ISSUES_DIR
+        const dir = join(paths.closedDir, subdir)
+        const taken = closedFileNames(plan, dir)
+        const source = kind === 'task' ? TASKS_FILE : ISSUES_FILE
+        for (const entry of entries) {
+            const date = closureDate(entry.text, entry.headings ?? [], options.files?.date ?? '')
+            const name = closedFileName(date, entry.id, taken)
+            taken.push(name)
+            plan.write(join(dir, name), serializeClosedFile(entry.text, date, source))
+        }
+    }
 
-    const tasks = plan.read(paths.tasks)
+    const tasks = options.sourceTexts?.tasks ?? plan.read(paths.tasks)
     if (tasks !== undefined) {
         const { remaining, moved } = extractTasks(tasks, e => selectTask(e.id, e.status))
         if (moved.length) {
-            plan.write(paths.tasks, remaining)
+            if (!options.openFiles) plan.write(paths.tasks, remaining)
+            else
+                for (const entry of moved) plan.deletes.add(join(paths.openTasks, `${entry.id}.md`))
             let registry = plan.read(paths.closedTasks)
             const groups = new Map<string, string[]>()
+            const fileEntries: { id: string; text: string; headings?: string[] }[] = []
             for (const entry of moved) {
                 closed.tasks.push(entry.id)
                 if (mentionsUnfinishedWork(entry.text)) closed.followUps.push(entry.id)
                 let text = dedentEntry(entry.text)
                 if (options.transformTask) text = options.transformTask(text, entry.status)
+                const relocated = relocate(text)
+                if (options.files) {
+                    fileEntries.push({
+                        id: entry.id,
+                        text: relocateLinks(
+                            relocated,
+                            paths.closedDir,
+                            join(paths.closedDir, CLOSED_TASKS_DIR)
+                        ),
+                        headings: entry.headings,
+                    })
+                    continue
+                }
                 const key = options.groupByHeading
                     ? relocate(
                           `${['From TASKS.md', ...entry.headings].join(' › ')} (moved ${options.groupByHeading})`
                       )
                     : (options.heading ?? '')
-                groups.set(key, [...(groups.get(key) ?? []), relocate(text)])
+                groups.set(key, [...(groups.get(key) ?? []), relocated])
             }
-            for (const [heading, entries] of groups)
-                registry = appendToClosedRegistry(registry, 'tasks', entries, heading || undefined)
-            plan.write(paths.closedTasks, registry ?? '')
+            if (options.files) writeFiles('task', fileEntries)
+            else {
+                for (const [heading, entries] of groups)
+                    registry = appendToClosedRegistry(
+                        registry,
+                        'tasks',
+                        entries,
+                        heading || undefined
+                    )
+                plan.write(paths.closedTasks, registry ?? '')
+            }
         }
     }
 
-    const issues = plan.read(paths.issues)
+    const issues = options.sourceTexts?.issues ?? plan.read(paths.issues)
     if (issues !== undefined) {
         const { remaining, moved } = extractIssues(issues, e => selectIssue(e.id, e.status))
         if (moved.length) {
-            plan.write(paths.issues, remaining)
-            const heading = options.groupByHeading
-                ? `From ISSUES.md (moved ${options.groupByHeading})`
-                : options.heading
-            plan.write(
-                paths.closedIssues,
-                appendToClosedRegistry(
-                    plan.read(paths.closedIssues),
-                    'issues',
-                    moved.map(e => relocate(e.text)),
-                    heading
+            if (!options.openFiles) plan.write(paths.issues, remaining)
+            else
+                for (const entry of moved)
+                    plan.deletes.add(join(paths.openIssues, `${entry.id}.md`))
+            if (options.files) {
+                writeFiles(
+                    'issue',
+                    moved.map(entry => ({
+                        id: entry.id,
+                        text: relocateLinks(
+                            relocate(entry.text),
+                            paths.closedDir,
+                            join(paths.closedDir, CLOSED_ISSUES_DIR)
+                        ),
+                    }))
                 )
-            )
+            } else {
+                const heading = options.groupByHeading
+                    ? `From ISSUES.md (moved ${options.groupByHeading})`
+                    : options.heading
+                plan.write(
+                    paths.closedIssues,
+                    appendToClosedRegistry(
+                        plan.read(paths.closedIssues),
+                        'issues',
+                        moved.map(e => relocate(e.text)),
+                        heading
+                    )
+                )
+            }
             closed.issues.push(...moved.map(e => e.id))
             closed.followUps.push(
                 ...moved.filter(e => mentionsUnfinishedWork(e.text)).map(e => e.id)
@@ -228,6 +335,39 @@ export interface CloseResult {
     closedIssues: string[]
 }
 
+function openTaskSource(root: string): { entries: TaskEntry[]; text: string } {
+    const records = readOpenRecords(root, 'task')
+    return {
+        entries: records.map((record, index) => ({
+            id: record.id,
+            status: (record.text.match(/^\s*- \[([ x/!])\]/)?.[1] ?? ' ') as TaskEntry['status'],
+            start: index,
+            end: index + 1,
+            headings: [],
+            text: record.text,
+            tagged: true,
+        })),
+        text: records.map(record => record.text).join('\n'),
+    }
+}
+
+function openIssueSource(root: string): { entries: IssueEntry[]; text: string } {
+    const records = readOpenRecords(root, 'issue')
+    return {
+        entries: records.map((record, index) => ({
+            id: record.id,
+            status:
+                record.text.match(
+                    /^\s*[-*]\s*(?:\*\*)?status:?(?:\*\*)?:?[ \t]*(?:\*\*)?([a-z-]+)/im
+                )?.[1] ?? '',
+            start: index,
+            end: index + 1,
+            text: record.text,
+        })),
+        text: records.map(record => record.text).join('\n'),
+    }
+}
+
 export function close(options: CloseOptions): CloseResult {
     const paths = resolvePaths(options.cwd ?? process.cwd())
     const fail = (message: string): CloseResult => ({
@@ -238,20 +378,30 @@ export function close(options: CloseOptions): CloseResult {
     })
     const manifest = readManifest(paths)
     if (typeof manifest === 'string') return fail(manifest)
+    const format = manifestArtifactFormat(manifest)
+    // Keep the old layout for projects not yet migrated: a format-4 file in a
+    // format-3 project would create a mixed, untracked layout. `migrate` opts in.
+    const layout = readClosedLayout(paths.root)
     const ids = [...new Set(options.ids.map(id => id.trim()).filter(Boolean))]
     if (!ids.length) return fail('Provide at least one task or issue ID.')
     const date = options.date ?? today()
 
-    const tasks = parseTaskEntries(readOptional(paths.tasks) ?? '')
-    const issues = parseIssueEntries(readOptional(paths.issues) ?? '')
+    const useOpenFiles = format >= ARTIFACT_FORMAT
+    const taskSource = useOpenFiles ? openTaskSource(paths.root) : undefined
+    const issueSource = useOpenFiles ? openIssueSource(paths.root) : undefined
+    const tasks = taskSource?.entries ?? parseTaskEntries(readOptional(paths.tasks) ?? '')
+    const issues = issueSource?.entries ?? parseIssueEntries(readOptional(paths.issues) ?? '')
     const problems: string[] = []
     for (const id of ids) {
         const task = tasks.find(t => t.id === id)
         const issue = issues.find(i => i.id === id)
         if (!task && !issue) {
-            const history = `${readOptional(paths.closedTasks) ?? ''}\n${readOptional(paths.closedIssues) ?? ''}`
+            const inHistory = [
+                ...findClosedEntries(layout.legacyTasks, 'task', id, layout.tasksFiles),
+                ...findClosedEntries(layout.legacyIssues, 'issue', id, layout.issuesFiles),
+            ]
             problems.push(
-                history.includes(`[${id}]`)
+                inHistory.length
                     ? `${id} is already closed.`
                     : `${id} is not in the current TASKS.md or ISSUES.md.`
             )
@@ -279,6 +429,11 @@ export function close(options: CloseOptions): CloseResult {
         id => wanted.has(id) && !tasks.some(t => t.id === id),
         {
             heading: `Closed ${date}`,
+            files: useOpenFiles || format >= 4 ? { date } : undefined,
+            sourceTexts: useOpenFiles
+                ? { tasks: taskSource?.text, issues: issueSource?.text }
+                : undefined,
+            openFiles: useOpenFiles,
             transformTask: (text, status) =>
                 status === 'x'
                     ? stampCompleted(text, date)
@@ -312,6 +467,10 @@ export interface MigrateResult {
     toFormat?: number
     closedTasks: string[]
     closedIssues: string[]
+    /** Legacy closed records converted to one file each in this run. */
+    convertedClosedFiles: number
+    /** Open records converted to one file each in this run. */
+    convertedOpenFiles: number
     movedWorklogs: number
     rewrittenFiles: string[]
     /** Closed records that still mention unfinished work; review before relying on the archive. */
@@ -415,11 +574,89 @@ const INDEX_HEADER = `# Archive index
 > Project history, searched by topic or ID only when a question requires it. Not startup context.
 `
 
+/** Convert legacy closed registries into one file per record; rerunnable and idempotent. */
+function planConvertClosedFiles(
+    plan: Plan,
+    paths: Paths,
+    date: string,
+    mapPath: PathMapper
+): number {
+    const layout = readClosedLayout(paths.root)
+    const plannedFiles = (subdir: string): ClosedFileInput[] => {
+        const dir = join(paths.closedDir, subdir)
+        return [...plan.writes.entries()]
+            .filter(([path]) => dirname(path) === dir)
+            .map(([path, text]) => ({ name: basename(path), text }))
+    }
+    const fromFiles = [
+        ...parseClosedFiles([...layout.tasksFiles, ...plannedFiles(CLOSED_TASKS_DIR)], 'task'),
+        ...parseClosedFiles([...layout.issuesFiles, ...plannedFiles(CLOSED_ISSUES_DIR)], 'issue'),
+    ]
+    const known = new Set(fromFiles.map(closedRecordKey))
+    // The plan already holds entries closed earlier in this migration.
+    const legacy = dedupeClosed([
+        ...parseClosedEntries(plan.read(paths.closedTasks) ?? layout.legacyTasks, 'task'),
+        ...parseClosedEntries(plan.read(paths.closedIssues) ?? layout.legacyIssues, 'issue'),
+    ])
+    let converted = 0
+    for (const entry of legacy) {
+        const key = closedRecordKey(entry)
+        if (known.has(key)) continue
+        const subdir = entry.kind === 'task' ? CLOSED_TASKS_DIR : CLOSED_ISSUES_DIR
+        const dir = join(paths.closedDir, subdir)
+        const taken = closedFileNames(plan, dir)
+        const closedDate = closureDate(entry.text, [], date)
+        const name = closedFileName(closedDate, entry.id, taken)
+        taken.push(name)
+        const relocated = relocateLinks(entry.text, paths.closedDir, dir, mapPath)
+        plan.write(
+            join(dir, name),
+            serializeClosedFile(
+                relocated,
+                closedDate,
+                entry.kind === 'task' ? TASKS_FILE : ISSUES_FILE
+            )
+        )
+        known.add(key)
+        converted++
+    }
+    return converted
+}
+
+/** Split current registries into one open-record file each; legacy stays as fallback. */
+function planConvertOpenFiles(plan: Plan, paths: Paths, mapPath: PathMapper): number {
+    const known = new Set(
+        [...readOpenRecords(paths.root, 'task'), ...readOpenRecords(paths.root, 'issue')].map(
+            record => record.id
+        )
+    )
+    let converted = 0
+    for (const kind of ['task', 'issue'] as const) {
+        const text = plan.read(kind === 'task' ? paths.tasks : paths.issues)
+        if (text === undefined) continue
+        const entries =
+            kind === 'task'
+                ? parseTaskEntries(text).map(entry => ({ id: entry.id, text: entry.text }))
+                : parseIssueEntries(text).map(entry => ({ id: entry.id, text: entry.text }))
+        const dir = kind === 'task' ? paths.openTasks : paths.openIssues
+        for (const entry of entries) {
+            if (known.has(entry.id)) continue
+            const relocated = relocateLinks(dedentEntry(entry.text), paths.autonomos, dir, mapPath)
+            plan.write(join(dir, `${entry.id}.md`), `${relocated.trimEnd()}\n`)
+            known.add(entry.id)
+            converted++
+        }
+    }
+    return converted
+}
+
 export function migrate(options: MigrateOptions = {}): MigrateResult {
     const paths = resolvePaths(options.cwd ?? process.cwd())
     const empty = {
         closedTasks: [],
         closedIssues: [],
+        convertedClosedFiles: 0,
+        convertedOpenFiles: 0,
         movedWorklogs: 0,
         rewrittenFiles: [],
         followUps: [],
@@ -514,6 +751,12 @@ export function migrate(options: MigrateOptions = {}): MigrateResult {
         { mapPath, groupByHeading: date }
     )
 
+    // 2b. Give every closed record its own file. The legacy registries stay in
+    // place as a fallback for late entries from old branches; rerunning migrate
+    // absorbs them. Idempotent: a record already represented by a file is skipped.
+    const convertedClosedFiles = planConvertClosedFiles(plan, paths, date, mapPath)
+    const convertedOpenFiles = planConvertOpenFiles(plan, paths, mapPath)
+
     // 3. Repair references to moved worklogs across project Markdown.
     const planned = [...plan.writes.keys()]
     const candidates = new Set([
@@ -538,7 +781,7 @@ export function migrate(options: MigrateOptions = {}): MigrateResult {
     const indexLines: string[] = []
     if (closed.tasks.length || closed.issues.length || existsSync(paths.closedDir))
         indexLines.push(
-            `- \`${CLOSED_DIR}/\` — closed tasks and issues, appended when work closes (artifact format 2). Search by ID.`
+            `- \`${CLOSED_DIR}/\` — one file per closed record under \`${CLOSED_TASKS_DIR}/\` and \`${CLOSED_ISSUES_DIR}/\` (artifact format 4). The old registries are a fallback for late entries; rerun \`autonomos migrate\` to absorb them. Search by ID.`
         )
     if (legacy.length)
         indexLines.push(
@@ -617,6 +860,8 @@ export function migrate(options: MigrateOptions = {}): MigrateResult {
         toFormat: ARTIFACT_FORMAT,
         closedTasks: closed.tasks,
         closedIssues: closed.issues,
+        convertedClosedFiles,
+        convertedOpenFiles,
         movedWorklogs: legacy.length,
         rewrittenFiles,
         followUps: closed.followUps,

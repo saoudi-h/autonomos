@@ -13,23 +13,31 @@ import {
     MANIFEST_FILE,
     manifestArtifactFormat,
     mentionsUnfinishedWork,
+    OPEN_TASKS_DIR,
+    parseClosedFiles,
     parseIssueEntries,
     parseManifest,
     parseTaskEntries,
+    readOpenRecords,
     readTaskRegistry,
+    recentClosed,
     TASKS_FILE,
     WORKLOGS_DIR,
     type BudgetFinding,
     type Manifest,
+    type RecentClosed,
     type RecordLoss,
     type TaskReference,
 } from '@autonomos/core'
 import { pendingAgentMigrations } from '../agent-migrations'
 import { verifyProtocolArtifacts, type ArtifactIntegrity } from '../protocol-artifacts'
+import { readClosedLayout } from './closed'
 
 interface StatusOptions {
     cwd?: string
     history?: boolean
+    /** Show the last N closed records without listing archive files. */
+    recent?: number
     /** Git revision to compare records with (default: HEAD, i.e. uncommitted changes). */
     since?: string
 }
@@ -52,6 +60,8 @@ export interface StatusResult {
     archivedTaskSummary?: TaskSummary
     /** With history: closed records (archive/closed/) that still mention unfinished work. */
     closedFollowUps?: string[]
+    /** With --recent: a bounded, compact view of the last closed records. */
+    recentClosed?: RecentClosed
     historyComplete?: boolean
     duplicateTaskIds?: string[]
     warnings?: string[]
@@ -201,24 +211,24 @@ function taskKey(line: string): string | undefined {
     return match ? `${match[1]}:${match[2]}` : undefined
 }
 
+function allClosedEntries(root: string) {
+    const layout = readClosedLayout(root)
+    return [
+        ...parseClosedFiles(layout.tasksFiles, 'task'),
+        ...parseClosedFiles(layout.issuesFiles, 'issue'),
+        ...parseTaskEntries(layout.legacyTasks ?? ''),
+        ...parseIssueEntries(layout.legacyIssues ?? ''),
+    ]
+}
+
 function closedFollowUps(root: string): string[] {
-    const dir = join(root, AUTONOMOS_DIR, ARCHIVE_DIR, CLOSED_DIR)
-    const read = (file: string): string => {
-        const path = join(dir, file)
-        return existsSync(path) ? readFileSync(path, 'utf8') : ''
-    }
-    return [...parseTaskEntries(read(TASKS_FILE)), ...parseIssueEntries(read(ISSUES_FILE))]
+    return allClosedEntries(root)
         .filter(e => mentionsUnfinishedWork(e.text))
         .map(e => e.id)
 }
 
 /** Archived (closed) records and worklogs for this ID: closing or deduplicating keeps content there. */
 function archivedText(root: string, id: string): string {
-    const dir = join(root, AUTONOMOS_DIR, ARCHIVE_DIR, CLOSED_DIR)
-    const read = (file: string): string => {
-        const path = join(dir, file)
-        return existsSync(path) ? readFileSync(path, 'utf8') : ''
-    }
     // Worklogs follow `YYYY-MM-DD-<ID>.md`, whether or not a record links them.
     const worklogs = [
         join(root, AUTONOMOS_DIR, WORKLOGS_DIR),
@@ -232,10 +242,8 @@ function archivedText(root: string, id: string): string {
             return []
         }
     })
-    return [
-        ...parseTaskEntries(read(TASKS_FILE)).filter(e => e.id === id),
-        ...parseIssueEntries(read(ISSUES_FILE)).filter(e => e.id === id),
-    ]
+    return allClosedEntries(root)
+        .filter(e => e.id === id)
         .map(e => e.text)
         .concat(worklogs)
         .join('\n')
@@ -262,6 +270,17 @@ function readLinkedMarkdown(root: string, text: string): string {
         }
     }
     return contents.join('\n')
+}
+
+function recentClosedRecords(cwd: string, limit: number): RecentClosed {
+    const layout = readClosedLayout(cwd)
+    return recentClosed(
+        layout.legacyTasks,
+        layout.legacyIssues,
+        limit,
+        layout.tasksFiles,
+        layout.issuesFiles
+    )
 }
 
 /**
@@ -303,6 +322,7 @@ export function status(options: StatusOptions = {}): StatusResult {
         }
     }
 
+    const artifactFormat = manifestArtifactFormat(manifest)
     // History stays opt-in: ordinary bootstrap must not traverse archives.
     let taskSummary: TaskSummary | undefined
     const registry = readTaskRegistry(cwd, { history: options.history })
@@ -313,7 +333,28 @@ export function status(options: StatusOptions = {}): StatusResult {
         done: tasks.filter(t => t.status === 'DONE').length,
         blocked: tasks.filter(t => t.status === 'BLOCKED').length,
     })
-    if (existsSync(join(autonomosDir, TASKS_FILE))) {
+    const openDir = join(autonomosDir, OPEN_TASKS_DIR)
+    if (artifactFormat >= 5 && existsSync(openDir)) {
+        const openTasks = readOpenRecords(cwd, 'task')
+        const statusOf = (text: string): TaskReference['status'] => {
+            const char = text.match(/^\s*- \[([ x/!])\]/)?.[1] ?? ' '
+            return char === 'x'
+                ? 'DONE'
+                : char === '/'
+                  ? 'IN_PROGRESS'
+                  : char === '!'
+                    ? 'BLOCKED'
+                    : 'TODO'
+        }
+        taskSummary = summarize(
+            openTasks.map(record => ({
+                id: record.id,
+                status: statusOf(record.text),
+                line: 1,
+                path: relative(cwd, join(openDir, `${record.id}.md`)),
+            }))
+        )
+    } else if (existsSync(join(autonomosDir, TASKS_FILE))) {
         taskSummary = summarize(registry.current)
     }
 
@@ -339,15 +380,16 @@ export function status(options: StatusOptions = {}): StatusResult {
                   historyComplete: registry.complete,
               }
             : {}),
+        ...(options.recent !== undefined
+            ? { recentClosed: recentClosedRecords(cwd, options.recent) }
+            : {}),
         duplicateTaskIds: registry.duplicateIds,
         warnings: registry.warnings,
         artifactIntegrity: integrity.state,
         driftedArtifacts: integrity.driftedFiles,
-        artifactFormat: manifestArtifactFormat(manifest),
+        artifactFormat,
         pendingAgentMigrations: pendingAgentMigrations(manifest),
-        budgetFindings: checkContextBudgets(cwd, {
-            artifactFormat: manifestArtifactFormat(manifest),
-        }),
+        budgetFindings: checkContextBudgets(cwd, { artifactFormat }),
         ...(loss.losses
             ? { recordLoss: loss.losses, recordBase: base, unrecorded: loss.unrecorded }
             : {}),

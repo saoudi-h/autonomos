@@ -85,6 +85,20 @@ describe('status protocol artifact integrity', () => {
         expect(history.artifactIntegrity).toBe('valid')
     })
 
+    it('returns a bounded compact view of recent closed records only with --recent', () => {
+        initialize()
+        mkdirSync(join(root, '.autonomos', 'archive', 'closed'), { recursive: true })
+        writeFileSync(
+            join(root, '.autonomos', 'archive', 'closed', 'TASKS.md'),
+            '# Closed tasks\n\n- [x] **[T-01]** One `Completed: 2026-12-01`\n- [x] **[T-02]** Two `Completed: 2026-12-02`\n'
+        )
+
+        expect(status({ cwd: root }).recentClosed).toBeUndefined()
+        const result = status({ cwd: root, recent: 1 })
+        expect(result.recentClosed?.tasks.map(e => e.id)).toEqual(['T-02'])
+        expect(result.recentClosed?.issues).toEqual([])
+    })
+
     it('surfaces duplicate IDs and incomplete history without implying a complete total', () => {
         initialize()
         writeFileSync(join(root, '.autonomos', 'TASKS.md'), '- [ ] **[T-01]** Current\n')
