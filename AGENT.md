@@ -3,7 +3,7 @@ name: 'Autonomos'
 type: 'project'
 status: 'active'
 stack: ['Node.js', 'TypeScript', 'TurboRepo', 'pnpm', 'Commander.js', 'Vitest', 'tsdown']
-protocol: '0.9.0-alpha'
+protocol: '0.10.0-alpha'
 ---
 
 # AGENT CONTEXT: Autonomos
