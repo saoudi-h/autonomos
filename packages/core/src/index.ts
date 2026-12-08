@@ -25,6 +25,9 @@ export * from './harness-codes'
 
 // Records: closing, migration and context budgets
 export * from './records/budgets'
+export * from './records/closed-view'
 export * from './records/links'
+export * from './records/open-records'
+export * from './records/record-ids'
 export * from './records/record-loss'
 export * from './records/registry-edit'

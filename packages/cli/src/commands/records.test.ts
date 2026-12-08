@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { readTaskRegistry, type Manifest } from '@autonomos/core'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
+import { closed } from './closed'
 import { close, migrate } from './records'
 import { status } from './status'
 
@@ -198,7 +199,7 @@ describe('records commands', () => {
                 'Data in [results](../.autonomos/archive/worklogs-format-1/results.json).\n'
             )
             expect(read('archive', 'README.md')).toContain('`worklogs-format-1/`')
-            expect(JSON.parse(read('manifest.json')).artifactFormat).toBe(3)
+            expect(JSON.parse(read('manifest.json')).artifactFormat).toBe(5)
 
             const after = readTaskRegistry(root, { history: true })
             const ids = (r: typeof before): string[] =>
@@ -231,7 +232,7 @@ describe('records commands', () => {
                 `${read('TASKS.md')}- [x] **[T-9]** Late \`Priority: 🔵\`\n`
             )
             const again = migrate({ cwd: root, date: '2026-11-09' })
-            expect(again.message).toBe('Archived records left in current context (format 3).')
+            expect(again.message).toBe('Archived records left in current context (format 5).')
             expect(again.closedTasks).toEqual(['T-9'])
             expect(again.nextSteps.join(' ')).toContain('autonomos close <ID>')
             expect(read('archive', 'README.md').match(/`closed\/`/g)).toHaveLength(1)
@@ -399,5 +400,122 @@ describe('records commands', () => {
             const after = status({ cwd: root }).budgetFindings?.map(f => f.code)
             expect(after).toEqual(['root-agent-size'])
         })
+    })
+})
+
+describe('artifact format 4', () => {
+    let root: string
+    const dot = (...parts: string[]): string => join(root, '.autonomos', ...parts)
+    const gitIn = (...args: string[]): string =>
+        execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], {
+            cwd: root,
+            encoding: 'utf8',
+            stdio: ['ignore', 'pipe', 'ignore'],
+        })
+
+    function initialize(format: number): void {
+        root = mkdtempSync(join(tmpdir(), 'autonomos-format4-'))
+        mkdirSync(dot('archive', 'closed'), { recursive: true })
+        writeFileSync(
+            dot('manifest.json'),
+            JSON.stringify({
+                protocolVersion: '0.10.0-alpha',
+                cliVersion: '0.0.0-test',
+                initializedAt: '2026-01-01T00:00:00.000Z',
+                lastUpdated: '2026-01-01T00:00:00.000Z',
+                artifactFormat: format,
+            })
+        )
+    }
+
+    afterEach(() => {
+        if (root && existsSync(root)) rmSync(root, { recursive: true, force: true })
+    })
+
+    it('writes one file per closed task and still finds it by ID', () => {
+        initialize(4)
+        writeFileSync(
+            dot('TASKS.md'),
+            '- [x] **[T-01]** One `Priority: 🔵` `Complexity: S`\n- [x] **[T-02]** Two `Priority: 🔵` `Complexity: S`\n'
+        )
+
+        const result = close({ cwd: root, ids: ['T-01', 'T-02'], date: '2026-12-07' })
+
+        expect(result.success).toBe(true)
+        expect(existsSync(dot('archive', 'closed', 'tasks', '2026-12-07-T-01.md'))).toBe(true)
+        expect(existsSync(dot('archive', 'closed', 'tasks', '2026-12-07-T-02.md'))).toBe(true)
+        expect(existsSync(dot('archive', 'closed', 'TASKS.md'))).toBe(false)
+        expect(
+            readFileSync(dot('archive', 'closed', 'tasks', '2026-12-07-T-01.md'), 'utf8')
+        ).toContain('<!-- closed: 2026-12-07 | source: TASKS.md -->')
+        expect(closed({ cwd: root, id: 'T-02' }).entries[0]?.id).toBe('T-02')
+        expect(status({ cwd: root, recent: 1 }).recentClosed?.tasks[0]?.id).toBe('T-02')
+    })
+
+    it('gives a repeated ID on the same day a -2 suffix', () => {
+        initialize(4)
+        writeFileSync(
+            dot('TASKS.md'),
+            '- [x] **[DUP-01]** First `Priority: 🔵` `Complexity: S`\n- [x] **[DUP-01]** Second `Priority: 🔵` `Complexity: S`\n'
+        )
+
+        expect(close({ cwd: root, ids: ['DUP-01'], date: '2026-12-07' }).success).toBe(true)
+
+        expect(existsSync(dot('archive', 'closed', 'tasks', '2026-12-07-DUP-01.md'))).toBe(true)
+        expect(existsSync(dot('archive', 'closed', 'tasks', '2026-12-07-DUP-01-2.md'))).toBe(true)
+        expect(closed({ cwd: root, id: 'DUP-01' }).entries).toHaveLength(2)
+    })
+
+    it('converts legacy closed registries to files and is rerunnable', () => {
+        initialize(3)
+        writeFileSync(
+            dot('archive', 'closed', 'TASKS.md'),
+            '# Closed tasks\n\n## Closed 2026-11-08\n\n- [x] **[OLD-01]** Old `Completed: 2026-11-08`\n'
+        )
+        writeFileSync(
+            dot('TASKS.md'),
+            '- [ ] **[OPEN-01]** Still open `Priority: 🔵` `Complexity: S`\n'
+        )
+
+        const first = migrate({ cwd: root, date: '2026-12-07' })
+        expect(first.convertedClosedFiles).toBe(1)
+        expect(existsSync(dot('archive', 'closed', 'tasks', '2026-11-08-OLD-01.md'))).toBe(true)
+        expect(existsSync(dot('archive', 'closed', 'TASKS.md'))).toBe(true)
+        expect(JSON.parse(readFileSync(dot('manifest.json'), 'utf8')).artifactFormat).toBe(5)
+
+        const second = migrate({ cwd: root, date: '2026-12-08' })
+        expect(second.convertedClosedFiles).toBe(0)
+        expect(second.message).toContain('nothing to move')
+    })
+
+    it('merges two worktrees that close different tasks without a conflict', () => {
+        initialize(4)
+        // Keep the deletions apart: adjacent lines in TASKS.md belong to ISSUE-09.
+        writeFileSync(
+            dot('TASKS.md'),
+            '## A\n\n- [x] **[A-01]** A `Priority: 🔵` `Complexity: S`\n\n## C\n\n- [ ] **[C-01]** Keep `Priority: 🔵` `Complexity: S`\n\n## B\n\n- [x] **[B-01]** B `Priority: 🔵` `Complexity: S`\n'
+        )
+        gitIn('init', '-q')
+        gitIn('add', '-A')
+        gitIn('commit', '-qm', 'base')
+
+        gitIn('checkout', '-qb', 'agent-a')
+        expect(close({ cwd: root, ids: ['A-01'], date: '2026-12-07' }).success).toBe(true)
+        gitIn('add', '-A')
+        gitIn('commit', '-qm', 'a')
+
+        gitIn('checkout', '-q', '-')
+        gitIn('checkout', '-qb', 'agent-b')
+        expect(close({ cwd: root, ids: ['B-01'], date: '2026-12-07' }).success).toBe(true)
+        gitIn('add', '-A')
+        gitIn('commit', '-qm', 'b')
+
+        expect(gitIn('merge', 'agent-a', '--no-commit')).toBeDefined()
+        expect(
+            execFileSync('git', ['diff', '--name-only', '--diff-filter=U'], {
+                cwd: root,
+                encoding: 'utf8',
+            })
+        ).toBe('')
     })
 })

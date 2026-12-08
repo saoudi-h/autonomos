@@ -17,7 +17,7 @@ semantic consolidation.
 ### Current registries hold open work only
 
 - `TASKS.md` holds `[ ]`, `[/]`, `[!]` tasks and optional Current direction. `ISSUES.md` holds open and accepted issues.
-- Closing moves the record, in the same session, to the append-only closed registries `.autonomos/archive/closed/TASKS.md` and `.autonomos/archive/closed/ISSUES.md`. Content, IDs and provenance are preserved; relative links are repaired.
+- Closing moves the record, in the same session, to one file under `.autonomos/archive/closed/tasks/` or `issues/` named `<YYYY-MM-DD>-<ID>.md` (artifact format 4). The format-2 registries stay readable for records not yet migrated; `autonomos migrate` is rerunnable and absorbs late entries. Content, IDs and provenance are preserved; relative links are repaired. ISSUE-08 revises the earlier one-registry-per-kind decision with evidence from parallel branches.
 - `autonomos close <ID...>` performs the move. A task must be `[x]` (a `Completed:` date is added when missing) or closed with `--abandoned <reason>`. An issue must be resolved, declined, closed or superseded. Without the CLI, agents move the entry by hand.
 - `/reconcile` remains for semantic consolidation (parents, constraints still needed, AGENT.md), not for routine removal of closed records.
 

@@ -407,7 +407,7 @@ describe('Bounded context and proportionate records (format 2)', () => {
         expect(crystallize).toContain('.autonomos/archive/closed/')
         expect(crystallize).toContain('never a progress journal')
         expect(issue).toContain('never appended to the issue')
-        expect(PROTOCOL_TEMPLATE).toContain('`ISSUES.md` holds open and accepted issues')
+        expect(PROTOCOL_TEMPLATE).toContain('.autonomos/issues/<ID>.md')
         expect(PROTOCOL_TEMPLATE).toContain('Unfinished work may be closed only as abandoned')
     })
 

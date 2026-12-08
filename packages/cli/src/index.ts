@@ -2,9 +2,11 @@
 import { Command } from 'commander'
 import pc from 'picocolors'
 import { agentMigrationNotice } from './agent-migrations'
+import { openView } from './commands/open-view'
 
-import { PROTOCOL_VERSION } from '@autonomos/core'
+import { newRecordId, PROTOCOL_VERSION } from '@autonomos/core'
 import { agents } from './commands/agents'
+import { closed } from './commands/closed'
 import { init } from './commands/init'
 import { close, migrate } from './commands/records'
 import { status } from './commands/status'
@@ -45,6 +47,10 @@ ${pc.bold('Examples:')}
   $ ${pc.cyan('autonomos status')}        Show project status and task summary
   $ ${pc.cyan('autonomos agents')}        List all AGENT.md files in the project
   $ ${pc.cyan('autonomos close <ID>')}    Move a finished task or issue out of current context
+  $ ${pc.cyan('autonomos closed <ID>')}   Show one closed record by ID
+  $ ${pc.cyan('autonomos tasks')}          Show a compact view of open tasks
+  $ ${pc.cyan('autonomos issues')}         Show a compact view of open issues
+  $ ${pc.cyan('autonomos new-id <PREFIX>')} Generate a collision-free record ID
   $ ${pc.cyan('autonomos migrate')}       Upgrade project records to the current artifact format
 
 Project knowledge workflows installed for supported harnesses include
@@ -248,10 +254,13 @@ Displays information about the current project:
   - With --history: separate archived counts and task ID collisions
     Only archive/**/TASKS.md registries are counted; history is not read by default.
     Archived does not imply completed. Read diagnostics and partial counts are explicit.
+  - With --recent N: the last N closed tasks and issues, one line each, newest first.
+    Reads only the two closed registries; no archive file listing or full-file read.
 
 ${pc.bold('Examples:')}
   $ ${pc.cyan('autonomos status')}
   $ ${pc.cyan('autonomos status --history')}
+  $ ${pc.cyan('autonomos status --recent 5')}   ${pc.dim('# compact closed-record view')}
   $ ${pc.cyan('autonomos status --strict')}
   $ ${pc.cyan('autonomos status --since main')}   ${pc.dim('# review a branch')}
 `
@@ -259,8 +268,14 @@ ${pc.bold('Examples:')}
     .option('--history', 'Include archived task registries and check reserved task IDs')
     .option('--strict', 'Exit non-zero when context-budget or record-loss findings exist')
     .option('--since <rev>', 'Git revision to check record loss against (default: HEAD)')
-    .action((opts: { history?: boolean; strict?: boolean; since?: string }) => {
-        const result = status({ history: opts.history, since: opts.since })
+    .option('--recent <n>', 'Show the last N closed records as one compact line each')
+    .action((opts: { history?: boolean; strict?: boolean; since?: string; recent?: string }) => {
+        const recent = opts.recent === undefined ? undefined : Number(opts.recent)
+        if (recent !== undefined && (!Number.isInteger(recent) || recent < 1)) {
+            console.error(pc.red('\n❌ --recent must be a positive integer'))
+            process.exit(1)
+        }
+        const result = status({ history: opts.history, since: opts.since, recent })
 
         if (!result.success) {
             console.error(pc.red(`\n❌ ${result.message}`))
@@ -312,6 +327,18 @@ ${pc.bold('Examples:')}
                 console.log(
                     `   Closed records still mentioning unfinished work (${result.closedFollowUps.length}): ${result.closedFollowUps.join(', ')}`
                 )
+        }
+        if (result.recentClosed) {
+            const view = result.recentClosed
+            const shown = [...view.tasks, ...view.issues]
+            const count = `${view.tasks.length} task(s), ${view.issues.length} issue(s)`
+            console.log(
+                `\n${pc.bold('📚 Recently closed:')} ${shown.length ? count : pc.dim('none')}`
+            )
+            for (const entry of shown) {
+                const date = entry.date ? `${entry.date} ` : ''
+                console.log(`   ${pc.dim(date)}${pc.white(entry.id)}  ${entry.title}`)
+            }
         }
         const migrationNotice = agentMigrationNotice(result.pendingAgentMigrations ?? [])
         if (migrationNotice) console.log(`\n${pc.yellow(migrationNotice)}`)
@@ -398,6 +425,75 @@ ${pc.bold('Examples:')}
     })
 
 program
+    .command('closed')
+    .description('Show one closed task or issue by ID, without reading a whole registry')
+    .argument('<id>', 'Task or issue ID')
+    .addHelpText(
+        'after',
+        `
+Reads only the two registries under .autonomos/archive/closed/. When several
+records share an ID, all of them are shown so the match is never guessed.
+
+${pc.bold('Examples:')}
+  $ ${pc.cyan('autonomos closed PROTO-15')}
+  $ ${pc.cyan('autonomos closed ISSUE-05')}
+`
+    )
+    .action((id: string) => {
+        const result = closed({ id })
+        if (!result.success) {
+            console.error(pc.red(`\n❌ ${result.message}`))
+            process.exit(1)
+        }
+        for (const entry of result.entries) {
+            const label = entry.kind === 'task' ? 'Task' : 'Issue'
+            const date = entry.date ? pc.dim(` — closed ${entry.date}`) : ''
+            console.log(`\n${pc.bold(`${label} ${entry.id}`)}${date}`)
+            console.log(entry.text.trim())
+        }
+        if (result.entries.length > 1)
+            console.log(pc.yellow(`\n! ${result.entries.length} records share this ID.`))
+    })
+
+for (const [command, kind, description] of [
+    ['tasks', 'task', 'Show a compact view of open tasks'],
+    ['issues', 'issue', 'Show a compact view of open issues'],
+] as const) {
+    program
+        .command(command)
+        .description(description)
+        .option('--limit <n>', 'Maximum number of records to show (default: 20)')
+        .action((opts: { limit?: string }) => {
+            const limit = opts.limit === undefined ? undefined : Number(opts.limit)
+            if (limit !== undefined && (!Number.isInteger(limit) || limit < 1)) {
+                console.error(pc.red('\n❌ --limit must be a positive integer'))
+                process.exit(1)
+            }
+            console.log(openView({ kind, limit }))
+        })
+}
+
+program
+    .command('new-id')
+    .description('Generate a collision-free record ID for a new task or issue')
+    .argument('<prefix>', 'ID prefix, for example PROTO or ISSUE')
+    .addHelpText(
+        'after',
+        `
+The prefix is uppercased and the suffix is random, so parallel branches and
+worktrees can allocate IDs without coordinating. Check the registry before use
+as usual; this only removes the "next number" race.
+
+${pc.bold('Examples:')}
+  $ ${pc.cyan('autonomos new-id PROTO')}
+  $ ${pc.cyan('autonomos new-id ISSUE')}
+`
+    )
+    .action((prefix: string) => {
+        console.log(newRecordId(prefix))
+    })
+
+program
     .command('migrate')
     .description('Upgrade project records to the current artifact format')
     .option('-n, --dry-run', 'Report the plan without writing')
@@ -441,6 +537,8 @@ ${pc.bold('Examples:')}
                 `   ISSUES.md: ${kb(result.bytes.issues[0])} → ${kb(result.bytes.issues[1])} (${result.closedIssues.length} closed issues moved)`
             )
         }
+        console.log(`   Closed records converted to files: ${result.convertedClosedFiles}`)
+        console.log(`   Open records converted to files: ${result.convertedOpenFiles}`)
         console.log(`   Worklogs quarantined: ${result.movedWorklogs}`)
         console.log(`   Files with repaired references: ${result.rewrittenFiles.length}`)
         for (const note of result.notes) console.log(`   ${pc.cyan('ℹ')} ${note}`)

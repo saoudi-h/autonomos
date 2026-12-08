@@ -1,0 +1,1 @@
+- [ ] **[FUTURE-04]** GitHub Action for protocol validation `Priority: ⚪` `Complexity: L`

@@ -2,7 +2,7 @@
  * Agent Protocol Specification Version (Independent of Package versions)
  * This refers to the schema and behavioral contract version.
  */
-export const PROTOCOL_VERSION = '0.9.0-alpha'
+export const PROTOCOL_VERSION = '0.10.0-alpha'
 
 /**
  * Directory name for Autonomos configuration
@@ -51,14 +51,26 @@ export const ARCHIVE_DIR = 'archive'
  * Layout version of project-owned records. Absent in a manifest means 1.
  * Format 2: current registries hold open work only, closed records live in
  * `archive/closed/`, and worklogs follow the proportionate shape.
+ * Format 4: each closed record lives in its own file under `archive/closed/`,
+ * so parallel branches never append to the same line.
+ * Format 5: open tasks and issues also live in one file each, with compact
+ * views produced on demand by the CLI.
  */
-export const ARTIFACT_FORMAT = 3
+export const ARTIFACT_FORMAT = 5
 
 /** Issues registry filename. */
 export const ISSUES_FILE = 'ISSUES.md'
 
 /** Append-only registries of closed tasks and issues, under the archive. */
 export const CLOSED_DIR = 'closed'
+
+/** Per-kind subdirectories for closed records in artifact format 4. */
+export const CLOSED_TASKS_DIR = 'tasks'
+export const CLOSED_ISSUES_DIR = 'issues'
+
+/** Per-kind subdirectories for open records in artifact format 5. */
+export const OPEN_TASKS_DIR = 'tasks'
+export const OPEN_ISSUES_DIR = 'issues'
 
 /** Archive batch that receives worklogs written before artifact format 2. */
 export const LEGACY_WORKLOGS_DIR = 'worklogs-format-1'

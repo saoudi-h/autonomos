@@ -1,0 +1,1 @@
+- [ ] **[FUTURE-02]** VSCode extension for AGENT.md navigation `Priority: ⚪` `Complexity: XL`

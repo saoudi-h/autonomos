@@ -7,16 +7,15 @@
 
 ## 🚀 Active Sprint
 
-### Testing & Quality
+### Protocol release
 
-- [ ] **[TEST-02]** Add integration tests for CLI commands `Priority: 🔵` `Complexity: L`
-- [ ] **[TEST-03]** Add E2E test: init → update → status workflow `Priority: ⚪` `Complexity: L`
+- [/] **[PROTO-25]** Recover evidenced consumer session closures and migrate eligible repositories `Priority: 🟠` `Complexity: L`.
+- [ ] **[PROTO-29]** Move open records to one file each, with artifact format 5, a CLI-generated view and a content-preserving migration `Priority: 🟠` `Complexity: XL` — ISSUE-09.
 
 ## 🔮 Backlog
 
 ### Future Ideas
 
-- [ ] **[FUTURE-01]** MCP Server package (@autonomos/mcp-server) `Priority: ⚪` `Complexity: XL`
 - [ ] **[FUTURE-02]** VSCode extension for AGENT.md navigation `Priority: ⚪` `Complexity: XL`
 - [ ] **[FUTURE-03]** Web dashboard for project task visualization `Priority: ⚪` `Complexity: XL`
 - [ ] **[FUTURE-04]** GitHub Action for protocol validation `Priority: ⚪` `Complexity: L`
