@@ -7,11 +7,6 @@
 
 ## 🚀 Active Sprint
 
-### Protocol release
-
-- [/] **[PROTO-25]** Recover evidenced consumer session closures and migrate eligible repositories `Priority: 🟠` `Complexity: L`.
-- [ ] **[PROTO-29]** Move open records to one file each, with artifact format 5, a CLI-generated view and a content-preserving migration `Priority: 🟠` `Complexity: XL` — ISSUE-09.
-
 ## 🔮 Backlog
 
 ### Future Ideas

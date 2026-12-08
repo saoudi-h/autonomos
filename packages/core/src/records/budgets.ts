@@ -7,6 +7,8 @@ import {
     AUTONOMOS_DIR,
     CONTEXT_BUDGETS,
     ISSUES_FILE,
+    OPEN_ISSUES_DIR,
+    OPEN_TASKS_DIR,
     PERSONA_FILE,
     TASKS_FILE,
     WORKLOGS_DIR,
@@ -18,6 +20,7 @@ export type BudgetFindingCode =
     | 'format-outdated'
     | 'closed-tasks-in-current'
     | 'closed-issues-in-current'
+    | 'open-records-in-registry'
     | 'tasks-size'
     | 'issues-size'
     | 'task-entry-length'
@@ -44,6 +47,19 @@ function size(path: string): number {
 
 function kb(bytes: number): string {
     return `${bytes.toLocaleString('en-US')} bytes`
+}
+
+/** IDs of the one-file-per-record entries present in an open-records directory. */
+function recordFileIds(dir: string): Set<string> {
+    try {
+        return new Set(
+            readdirSync(dir)
+                .filter(name => name.endsWith('.md'))
+                .map(name => name.slice(0, -'.md'.length))
+        )
+    } catch {
+        return new Set()
+    }
 }
 
 function readIfFile(path: string): string | undefined {
@@ -122,6 +138,22 @@ export function checkContextBudgets(
                 items: closed,
             })
         }
+        if (format >= ARTIFACT_FORMAT) {
+            const files = recordFileIds(join(autonomos, OPEN_TASKS_DIR))
+            const only = [
+                ...new Set(
+                    entries.filter(e => e.status !== 'x' && !files.has(e.id)).map(e => e.id)
+                ),
+            ]
+            if (only.length) {
+                findings.push({
+                    code: 'open-records-in-registry',
+                    path: rel(tasksPath),
+                    message: `${only.length} open task(s) still live only in ${TASKS_FILE}; run \`autonomos migrate\` to split open records into files.`,
+                    items: only,
+                })
+            }
+        }
         const bytes = Buffer.byteLength(tasks)
         if (bytes > budgets.tasksBytes) {
             findings.push({
@@ -146,9 +178,26 @@ export function checkContextBudgets(
     const issuesPath = join(autonomos, ISSUES_FILE)
     const issues = readIfFile(issuesPath)
     if (issues !== undefined) {
-        const closed = parseIssueEntries(issues)
-            .filter(e => isClosedIssueStatus(e.status))
-            .map(e => e.id)
+        const issueEntries = parseIssueEntries(issues)
+        const closed = issueEntries.filter(e => isClosedIssueStatus(e.status)).map(e => e.id)
+        if (format >= ARTIFACT_FORMAT) {
+            const files = recordFileIds(join(autonomos, OPEN_ISSUES_DIR))
+            const only = [
+                ...new Set(
+                    issueEntries
+                        .filter(e => !isClosedIssueStatus(e.status) && !files.has(e.id))
+                        .map(e => e.id)
+                ),
+            ]
+            if (only.length) {
+                findings.push({
+                    code: 'open-records-in-registry',
+                    path: rel(issuesPath),
+                    message: `${only.length} open issue(s) still live only in ${ISSUES_FILE}; run \`autonomos migrate\` to split open records into files.`,
+                    items: only,
+                })
+            }
+        }
         if (closed.length) {
             findings.push({
                 code: 'closed-issues-in-current',

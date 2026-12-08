@@ -29,3 +29,11 @@
   `packages/cli/src/commands/status.ts`; commerce `.autonomos/TASKS.md` (lines 29,
   112, 113, 133, 172, 223).
 - **Tasks:** none
+- **Progress (2026-12-08):** Enforcement now exists and was verified against the
+  published 0.10.0 CLI: duplicate task IDs warn in plain `status` and fail
+  `status --strict` with exit 1. `new-id` (PROTO-28) also removes the cross-branch
+  cause for records created through the CLI. Commerce today has no duplicate IDs
+  in its current registry, and a copy migrated 3→5 cleanly (144 closed records
+  converted to dated files, record loss none). Still open: a documented,
+  non-destructive resolution procedure for a consumer that already has live
+  duplicates (alias or reassignment note, history untouched).

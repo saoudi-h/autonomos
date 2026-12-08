@@ -25,3 +25,13 @@
   Budget drift is visible through `autonomos status`.
 - **Related:** ISSUE-03 / SPEC-003 (superseded in part by SPEC-004); ISSUE-04.
 - **Tasks:** PROTO-15 (done), PROTO-16, PROTO-17 (done) — owner accepted the direction on 2026-11-08; SPEC-004.
+- **Progress (2026-12-08):** The Autonomos-side mechanisms are delivered (format 2
+  current-only registries, budget findings in `status`, format 4 closed files,
+  format 5 open files with `tasks`/`issues` views). Verified consumers
+  (`commerce`, `communications`, `cv-project`) still run protocol 0.9.0-alpha /
+  format 3, so the bounded-startup outcome is not yet realized in a real consumer
+  project. A copy of `commerce` migrated 3→5 cleanly under PROTO-d444 (26 open
+  and 144 closed records converted, record loss none; remaining findings are
+  pre-existing AGENT.md sizes and long entries for `/reconcile`). Keep this issue
+  open until one real consumer migration completes; close it then with that
+  evidence instead of on tooling delivery alone.

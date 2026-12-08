@@ -35,8 +35,10 @@ export const PROTOCOL_TEMPLATE = `# AUTONOMOS PROTOCOL (v${PROTOCOL_VERSION})
 | File            | Location                   | Role                                                                  |
 | --------------- | -------------------------- | --------------------------------------------------------------------- |
 | \`AGENT.md\`      | Root + any subdirectory    | Durable guidance for its directory scope                              |
-| \`TASKS.md\`      | \`.autonomos/TASKS.md\`      | Open tasks and optional Current direction                             |
-| \`ISSUES.md\`     | \`.autonomos/ISSUES.md\`     | Optional intake: open and accepted issues only                        |
+| \`TASKS.md\`      | \`.autonomos/TASKS.md\`      | Legacy view of open tasks; current work lives in \`tasks/<ID>.md\`     |
+| \`ISSUES.md\`     | \`.autonomos/ISSUES.md\`     | Legacy view of open issues; current work lives in \`issues/<ID>.md\`   |
+| \`tasks/\`       | \`.autonomos/tasks/\`       | One file per open task (artifact format 5)                            |
+| \`issues/\`      | \`.autonomos/issues/\`      | One file per open issue (artifact format 5)                           |
 | \`worklogs/\`     | \`.autonomos/worklogs/\`     | Historical session evidence, not current guidance                     |
 | \`archive/\`      | \`.autonomos/archive/\`      | History (\`closed/\` registries, batches), searched only when justified |
 | \`specs/\`        | \`.autonomos/specs/\`        | Optional project-owned normative target state                         |
