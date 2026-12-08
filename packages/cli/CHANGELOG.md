@@ -1,5 +1,14 @@
 # @autonomos/cli
 
+## 0.10.1
+
+### Patch Changes
+
+- [#33](https://github.com/saoudi-h/autonomos/pull/33) [`ddfc790`](https://github.com/saoudi-h/autonomos/commit/ddfc790032a260ca3a3e0d21a992b0e73ee70049) Thanks [@saoudi-h](https://github.com/saoudi-h)! - Fix `init` writing the legacy registry layout while declaring artifact format 5: the bootstrap task is now created as `.autonomos/tasks/INIT-01.md`. `status` reports open records that still live only in `TASKS.md`/`ISSUES.md` (run `autonomos migrate`), and the protocol File Map now describes the format-5 layout. Protocol `0.10.1-alpha`.
+
+- Updated dependencies [[`ddfc790`](https://github.com/saoudi-h/autonomos/commit/ddfc790032a260ca3a3e0d21a992b0e73ee70049)]:
+    - @autonomos/core@0.10.1
+
 ## 0.9.0
 
 ### Minor Changes
