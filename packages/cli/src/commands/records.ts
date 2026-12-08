@@ -228,8 +228,17 @@ function planClose(
         const { remaining, moved } = extractTasks(tasks, e => selectTask(e.id, e.status))
         if (moved.length) {
             if (!options.openFiles) plan.write(paths.tasks, remaining)
-            else
+            else {
                 for (const entry of moved) plan.deletes.add(join(paths.openTasks, `${entry.id}.md`))
+                // A migrated project may still carry the legacy registry copy;
+                // drop it so the closed record exists only in the archive.
+                const legacy = plan.read(paths.tasks)
+                if (legacy !== undefined) {
+                    const ids = new Set(moved.map(e => e.id))
+                    const stripped = extractTasks(legacy, e => ids.has(e.id))
+                    if (stripped.moved.length) plan.write(paths.tasks, stripped.remaining)
+                }
+            }
             let registry = plan.read(paths.closedTasks)
             const groups = new Map<string, string[]>()
             const fileEntries: { id: string; text: string; headings?: string[] }[] = []
@@ -277,9 +286,16 @@ function planClose(
         const { remaining, moved } = extractIssues(issues, e => selectIssue(e.id, e.status))
         if (moved.length) {
             if (!options.openFiles) plan.write(paths.issues, remaining)
-            else
+            else {
                 for (const entry of moved)
                     plan.deletes.add(join(paths.openIssues, `${entry.id}.md`))
+                const legacy = plan.read(paths.issues)
+                if (legacy !== undefined) {
+                    const ids = new Set(moved.map(e => e.id))
+                    const stripped = extractIssues(legacy, e => ids.has(e.id))
+                    if (stripped.moved.length) plan.write(paths.issues, stripped.remaining)
+                }
+            }
             if (options.files) {
                 writeFiles(
                     'issue',

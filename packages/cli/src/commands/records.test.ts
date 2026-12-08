@@ -491,6 +491,41 @@ describe('artifact format 4', () => {
         expect(closed({ cwd: root, id: 'DUP-01' }).entries).toHaveLength(2)
     })
 
+    it('removes the legacy registry line when closing a format-5 record', () => {
+        initialize(5)
+        mkdirSync(dot('tasks'), { recursive: true })
+        mkdirSync(dot('issues'), { recursive: true })
+        writeFileSync(
+            dot('tasks', 'T-01.md'),
+            '- [x] **[T-01]** Done `Priority: 🔵` `Complexity: S`\n'
+        )
+        writeFileSync(
+            dot('tasks', 'T-02.md'),
+            '- [/] **[T-02]** Still open `Priority: 🔵` `Complexity: S`\n'
+        )
+        writeFileSync(dot('issues', 'I-01.md'), '## [I-01] Done issue\n\n- **Status:** resolved\n')
+        // Legacy registry copies left behind by migrate, as in migrated projects.
+        writeFileSync(
+            dot('TASKS.md'),
+            '- [/] **[T-01]** Done `Priority: 🔵` `Complexity: S`\n- [/] **[T-02]** Still open `Priority: 🔵` `Complexity: S`\n'
+        )
+        writeFileSync(dot('ISSUES.md'), '## [I-01] Done issue\n\n- **Status:** open\n')
+
+        const result = close({ cwd: root, ids: ['T-01', 'I-01'], date: '2026-12-08' })
+
+        expect(result.success).toBe(true)
+        expect(existsSync(dot('tasks', 'T-01.md'))).toBe(false)
+        expect(existsSync(dot('issues', 'I-01.md'))).toBe(false)
+        expect(existsSync(dot('archive', 'closed', 'tasks', '2026-12-08-T-01.md'))).toBe(true)
+        expect(existsSync(dot('archive', 'closed', 'issues', '2026-12-08-I-01.md'))).toBe(true)
+        const legacyTasks = readFileSync(dot('TASKS.md'), 'utf8')
+        expect(legacyTasks).not.toContain('[T-01]')
+        expect(legacyTasks).toContain('[T-02]')
+        expect(readFileSync(dot('ISSUES.md'), 'utf8')).not.toContain('[I-01]')
+        const findings = status({ cwd: root }).budgetFindings?.map(f => f.code) ?? []
+        expect(findings).not.toContain('open-records-in-registry')
+    })
+
     it('converts legacy closed registries to files and is rerunnable', () => {
         initialize(3)
         writeFileSync(
