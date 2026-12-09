@@ -207,6 +207,13 @@ function planClose(
     const closed: ClosedRecords = { tasks: [], issues: [], followUps: [] }
     const relocate = (text: string): string =>
         relocateLinks(text, paths.autonomos, paths.closedDir, options.mapPath)
+    // Open-record files live one level below .autonomos/, so their relative
+    // links resolve from tasks/ or issues/, not from the registries' directory.
+    const relocateEntry = (kind: 'task' | 'issue') => {
+        if (!options.openFiles) return relocate
+        const from = kind === 'task' ? paths.openTasks : paths.openIssues
+        return (text: string): string => relocateLinks(text, from, paths.closedDir, options.mapPath)
+    }
     const writeFiles = (
         kind: 'task' | 'issue',
         entries: { id: string; text: string; headings?: string[] }[]
@@ -247,7 +254,7 @@ function planClose(
                 if (mentionsUnfinishedWork(entry.text)) closed.followUps.push(entry.id)
                 let text = dedentEntry(entry.text)
                 if (options.transformTask) text = options.transformTask(text, entry.status)
-                const relocated = relocate(text)
+                const relocated = relocateEntry('task')(text)
                 if (options.files) {
                     fileEntries.push({
                         id: entry.id,
@@ -302,7 +309,7 @@ function planClose(
                     moved.map(entry => ({
                         id: entry.id,
                         text: relocateLinks(
-                            relocate(entry.text),
+                            relocateEntry('issue')(entry.text),
                             paths.closedDir,
                             join(paths.closedDir, CLOSED_ISSUES_DIR)
                         ),
@@ -317,7 +324,7 @@ function planClose(
                     appendToClosedRegistry(
                         plan.read(paths.closedIssues),
                         'issues',
-                        moved.map(e => relocate(e.text)),
+                        moved.map(e => relocateEntry('issue')(e.text)),
                         heading
                     )
                 )
