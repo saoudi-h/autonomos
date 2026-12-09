@@ -526,6 +526,36 @@ describe('artifact format 4', () => {
         expect(findings).not.toContain('open-records-in-registry')
     })
 
+    it('relocates worklog links correctly when closing format-5 record files', () => {
+        initialize(5)
+        mkdirSync(dot('tasks'), { recursive: true })
+        mkdirSync(dot('issues'), { recursive: true })
+        writeFileSync(
+            dot('tasks', 'T-01.md'),
+            '- [x] **[T-01]** Done `Priority: 🔵` `Complexity: S` — [results](../worklogs/2026-12-08-T-01.md)\n'
+        )
+        writeFileSync(
+            dot('issues', 'I-01.md'),
+            '## [I-01] Done issue\n\n- **Status:** resolved\n- Evidence: [log](../worklogs/2026-12-08-I-01.md)\n'
+        )
+
+        const result = close({ cwd: root, ids: ['T-01', 'I-01'], date: '2026-12-08' })
+
+        expect(result.success).toBe(true)
+        const closedTask = readFileSync(
+            dot('archive', 'closed', 'tasks', '2026-12-08-T-01.md'),
+            'utf8'
+        )
+        expect(closedTask).toContain('[results](../../../worklogs/2026-12-08-T-01.md)')
+        expect(closedTask).not.toContain('../../../../worklogs')
+        const closedIssue = readFileSync(
+            dot('archive', 'closed', 'issues', '2026-12-08-I-01.md'),
+            'utf8'
+        )
+        expect(closedIssue).toContain('[log](../../../worklogs/2026-12-08-I-01.md)')
+        expect(closedIssue).not.toContain('../../../../worklogs')
+    })
+
     it('converts legacy closed registries to files and is rerunnable', () => {
         initialize(3)
         writeFileSync(

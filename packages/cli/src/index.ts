@@ -501,6 +501,8 @@ program
         'after',
         `
 Mechanical, content-preserving upgrade to the current artifact format (5):
+Run it with the latest published CLI installed; an older CLI migrates
+only to its own format.
   - completed tasks (including checked items without a **[ID]** tag) and
     closed issues move to .autonomos/archive/closed/
   - format 1 worklogs move to .autonomos/archive/worklogs-format-1/ so they

@@ -1,4 +1,4 @@
-# AUTONOMOS PROTOCOL (v0.10.1-alpha)
+# AUTONOMOS PROTOCOL (v0.10.3-alpha)
 
 > This file defines the project's AI workflow contract. The workflows execute it. Do not duplicate workflow steps here.
 
@@ -136,7 +136,7 @@ Advisory limits reported by `autonomos status` (`--strict` makes them fail): roo
 
 ## Artifact Format and Migration
 
-`manifest.json` records `artifactFormat` (absent means 1); format 3 adds the root `PERSONA.md` and its budget. `autonomos update` installs the empty file if absent and advances format 2 to 3 while leaving existing worklogs in place. Installing a new protocol performs no automatic cleanup of historical records. Format 1 projects still need the record migration. `autonomos migrate` is the explicit, content-preserving upgrade: it closes finished records, moves pre-format-2 worklogs to `.autonomos/archive/worklogs-format-1/` so they stop serving as examples, repairs references and records the format. It also moves checked items without an ID tag, keeps git-ignored worklogs ignored, and lists closed records that still mention unfinished work. It ends with the next steps that finish the upgrade. Run it with `--dry-run` first, with unrelated changes committed (registering the migration task first is fine); move each reported follow-up into an open record, then resolve the remaining `status` findings with `/reconcile`. In a linked git worktree, rerun it after merging in each checkout that holds git-ignored worklogs.
+`manifest.json` records `artifactFormat` (absent means 1); format 3 adds the root `PERSONA.md` and its budget. `autonomos update` installs the empty file if absent and advances format 2 to 3 while leaving existing worklogs in place. Installing a new protocol performs no automatic cleanup of historical records. Format 1 projects still need the record migration. `autonomos migrate` is the explicit, content-preserving upgrade: it closes finished records, moves pre-format-2 worklogs to `.autonomos/archive/worklogs-format-1/` so they stop serving as examples, repairs references and records the format. It also moves checked items without an ID tag, keeps git-ignored worklogs ignored, and lists closed records that still mention unfinished work. It ends with the next steps that finish the upgrade. Install the latest published CLI first (compare `autonomos --version` with the version on npm): `update` and `migrate` ship with the CLI, so an older CLI refreshes artifacts to its own older protocol and can report success without changing anything. Run it with `--dry-run` first, with unrelated changes committed (registering the migration task first is fine); move each reported follow-up into an open record, then resolve the remaining `status` findings with `/reconcile`. In a linked git worktree, rerun it after merging in each checkout that holds git-ignored worklogs.
 
 ## Agent Migrations
 
