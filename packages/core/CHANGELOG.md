@@ -1,5 +1,11 @@
 # @autonomos/core
 
+## 0.10.3
+
+### Patch Changes
+
+- [#39](https://github.com/saoudi-h/autonomos/pull/39) [`ebe4ee2`](https://github.com/saoudi-h/autonomos/commit/ebe4ee2ff2db69cd9f54523ae4343a5f91471d2d) Thanks [@saoudi-h](https://github.com/saoudi-h)! - Fix format-5 `close` generating one `../` too many in relocated worklog links (links now resolve from the open-record file's own directory), and document in the protocol that the latest published CLI must be installed before `update`/`migrate`, since an older CLI refreshes artifacts to its own older protocol. Protocol `0.10.3-alpha`.
+
 ## 0.10.2
 
 ### Patch Changes
