@@ -1,5 +1,14 @@
 # @autonomos/cli
 
+## 0.10.2
+
+### Patch Changes
+
+- [#37](https://github.com/saoudi-h/autonomos/pull/37) [`3876d54`](https://github.com/saoudi-h/autonomos/commit/3876d54816a61ba40c95cc1a1ed58d65bd8ea971) Thanks [@saoudi-h](https://github.com/saoudi-h)! - Fix `autonomos close` in artifact format 5 leaving the closed record's line behind in the legacy `TASKS.md`/`ISSUES.md` registry. The legacy copy is now removed with the record, so the closed record exists only under `archive/closed/` and strict status stays clean without hand cleanup.
+
+- Updated dependencies [[`3876d54`](https://github.com/saoudi-h/autonomos/commit/3876d54816a61ba40c95cc1a1ed58d65bd8ea971)]:
+    - @autonomos/core@0.10.2
+
 ## 0.10.1
 
 ### Patch Changes
